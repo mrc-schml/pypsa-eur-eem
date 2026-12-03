@@ -25,6 +25,8 @@ gurobi.log
 /logs
 /notebooks
 /data/*
+# include configuration files for market model
+!/data/market_model/
 /tmp
 doc/_build
 _build

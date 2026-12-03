@@ -1,0 +1,302 @@
+version: v2026.11.1
+
+tutorial: false
+
+run:
+  name: "DE+neighbours-BZ_2025_v1_2023-weather"
+  disable_progressbar: true
+
+  shared_resources:
+    policy: false
+
+
+# ---------------------------------------------------------------------------
+# Planning setup
+# ---------------------------------------------------------------------------
+
+# Electricity-only overnight capacity-expansion run for 2025.
+# Overnight foresight should use one planning horizon.
+foresight: overnight
+
+planning_horizons:
+  - 2025
+
+
+countries:
+  - DE
+  - AT
+  - BE
+  - CH
+  - CZ
+  - DK
+  - FR
+  - LU
+  - NL
+  - PL
+  - SE
+  - "NO"
+
+
+snapshots:
+  start: "2023-01-01"
+  end: "2024-01-01"
+  inclusive: left
+
+
+# ---------------------------------------------------------------------------
+# Emissions
+# ---------------------------------------------------------------------------
+
+co2_budget:
+  emissions_scope: CO2
+  relative: false
+
+  # No binding CO2 budget.
+  # To restore the old 2025 limit, set upper: 0.175.
+  upper: null
+  lower: null
+
+
+# ---------------------------------------------------------------------------
+# Technology costs
+# ---------------------------------------------------------------------------
+
+# Keep the 2025 cost assumptions explicitly.
+costs:
+  year: 2025
+
+
+# ---------------------------------------------------------------------------
+# Electricity system
+# ---------------------------------------------------------------------------
+
+electricity:
+  gaslimit_enable: false
+  gaslimit: 0
+
+  extendable_carriers:
+    Generator:
+      - OCGT
+      # - CCGT
+
+    StorageUnit: []
+      # - battery
+
+    Store: []
+
+    Link: []
+
+  transmission_limit: v1.0
+
+  renewable_carriers:
+    - solar
+    - solar-hsat
+    - onwind
+    - offwind-ac
+    - offwind-dc
+    - offwind-float
+
+  estimate_renewable_capacities:
+    enable: true
+    from_powerplantmatching: true
+    from_irenastat: false
+    year: 2025
+    expansion_limit: false
+
+    technology_mapping:
+      Offshore: offwind-ac
+      Onshore: onwind
+      PV: solar
+
+
+# ---------------------------------------------------------------------------
+# Weather data
+# ---------------------------------------------------------------------------
+
+atlite:
+  default_cutout: europe-2023-sarah3-era5
+
+  cutouts:
+    europe-2023-sarah3-era5:
+      module: era5
+
+      x:
+        - -11.0
+        - 33.0
+
+      y:
+        - 41.0
+        - 72.5
+
+      time:
+        - "2023-01-01"
+        - "2024-01-01"
+
+
+# ---------------------------------------------------------------------------
+# Renewable technology restrictions
+# ---------------------------------------------------------------------------
+
+renewable:
+  offwind-ac:
+    max_depth: false
+
+  offwind-dc:
+    max_depth: false
+
+  offwind-float:
+    max_depth: false
+    min_depth: false
+
+
+# ---------------------------------------------------------------------------
+# Links
+# ---------------------------------------------------------------------------
+
+links:
+  p_min_pu: 0
+
+
+# ---------------------------------------------------------------------------
+# Spatial and temporal resolution
+# ---------------------------------------------------------------------------
+
+clustering:
+  mode: administrative
+
+  administrative:
+    level: bz # bidding-zone level clustering
+
+  cluster_network:
+    n_clusters: 4 # not relevant, as clustering is done at the bidding-zone level (mode: administrative)
+
+  temporal:
+    averaging: 1h
+
+  simplify_network:
+    remove_stubs: true
+    remove_stubs_across_borders: false
+
+
+# ---------------------------------------------------------------------------
+# Transmission lines
+# ---------------------------------------------------------------------------
+
+lines:
+  dynamic_line_rating:
+    activate: false
+    max_line_rating: 1.3
+
+
+# ---------------------------------------------------------------------------
+# Sector coupling
+# ---------------------------------------------------------------------------
+
+sector:
+  enabled: false
+
+  transport: false
+  heating: false
+  biomass: false
+  industry: false
+  shipping: false
+  aviation: false
+  agriculture: false
+  fossil_fuels: false
+
+
+# ---------------------------------------------------------------------------
+# Custom zonal market-model extension
+# ---------------------------------------------------------------------------
+
+# This is not a native PyPSA-Eur configuration section.
+# It is consumed by the custom transform_market_generators rule.
+market_model:
+  generator_resolution:
+    enabled: true
+
+    # Any zone/carrier combination without an explicit resolution policy
+    # remains one aggregated generator.
+    default_mode: aggregate
+
+    segment:
+      enabled: true
+
+      # Native PyPSA-Eur carrier names.
+      carriers:
+        - solar
+        - onwind
+
+      # Segment only these carriers in the DE-LU bidding zone.
+      bidding_zones:
+        - DE-LU
+
+      # If true, bidding_zones is ignored and the listed carriers are
+      # segmented in every bidding zone in which they occur.
+      all_bidding_zones: false
+
+      definitions:
+        path: data/market_model/generator_segments.csv
+
+      # "absolute":
+      # offer_price becomes the segment's final marginal_cost in EUR/MWh.
+      #
+      # "markup":
+      # offer_price is added to the capacity-weighted underlying
+      # marginal cost of the zone/carrier fleet.
+      cost_mode: absolute
+
+      validation:
+        # Capacity shares must sum to 1 within this tolerance for each
+        # bidding-zone/carrier combination.
+        share_tolerance: 1.0e-8
+
+        # Reject zero and negative segment shares.
+        require_positive_shares: true
+
+        # Require offer prices to increase with segment order.
+        require_monotonic_prices: true
+
+
+# ---------------------------------------------------------------------------
+# Optimisation
+# ---------------------------------------------------------------------------
+
+solving:
+  options:
+    load_shedding:
+      enable: true
+      default_cost: 1.0e4
+      all_carriers: true
+      carriers: {}
+
+    load_sinks:
+      enable: true
+      default_cost: 1.0e3
+      all_carriers: true
+      carriers: {}
+
+  solver:
+    name: highs
+    options: highs-hipo
+
+  solver_options:
+    highs-hipo:
+      solver: hipo
+      parallel: "on"
+      threads: 8
+      primal_feasibility_tolerance: 1.0e-5
+      dual_feasibility_tolerance: 1.0e-5
+      random_seed: 123
+      run_crossover: "on"
+
+  check_objective:
+    enable: false
+    expected_value: 3.8120188094e+07
+
+  operations:
+    rolling_horizon: true
+    horizon: 96
+    overlap: 48
+
+  # mem_mb: 12000
