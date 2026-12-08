@@ -6,6 +6,10 @@
 
 import pytest
 
+import sys
+
+sys.path.append("./scripts")
+
 from generator_resolution.policy import (
     AGGREGATE_MODE,
     SEGMENT_MODE,

@@ -3,7 +3,7 @@ version: v2026.11.1
 tutorial: false
 
 run:
-  name: "DE+neighbours-BZ_2025_v1_2023-weather_market-segmentation"
+  name: "DE+neighbours-BZ_2025_v1_2023-weather_market-segmentation_TEST"
   disable_progressbar: true
 
   shared_resources:

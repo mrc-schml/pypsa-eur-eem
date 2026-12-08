@@ -360,6 +360,7 @@ def transform_generators(
     transformed_availability = pd.concat(
         transformed_profiles,
         axis="columns",
+        sort=False,
     )
 
     if not transformed_generators.index.is_unique:
@@ -469,6 +470,12 @@ def transform_generators(
         },
         axis="columns",
     )
+
+    for column in ["before_mw", "after_mw"]:
+        reconciliation[column] = pd.to_numeric(
+            reconciliation[column],
+            errors="raise",
+        ).astype(float)
 
     reconciliation["difference_mw"] = (
         reconciliation["after_mw"]

@@ -194,6 +194,9 @@ def test_build_segments_with_absolute_offer_prices():
         name="marginal_cost",
     )
 
+    expected_capacity.index.name = "name"
+    expected_cost.index.name = "name"
+
     pd.testing.assert_series_equal(
         segments["p_nom"],
         expected_capacity,

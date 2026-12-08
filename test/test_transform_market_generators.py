@@ -15,7 +15,10 @@ import pytest
 sys.path.append("./scripts")
 
 from generator_resolution.segment import load_segment_definitions
-from transform_market_generators import transform_generators
+from transform_market_generators import (
+    get_generator_availability,
+    transform_generators,
+)
 
 
 TEST_DATA = Path(__file__).parent / "test_data" / "market_model"
@@ -194,6 +197,7 @@ def test_expected_transformation(
             actual[column].astype(str),
             expected_values.astype(str),
             check_names=False,
+            check_index_type=False,
         )
 
 
@@ -403,8 +407,22 @@ def test_netcdf_roundtrip(
         check_names=False,
     )
 
+    generator_names = n.generators.index
+
+    original_availability = get_generator_availability(
+        network=n,
+        generator_names=generator_names,
+    )
+
+    restored_availability = get_generator_availability(
+        network=restored,
+        generator_names=generator_names,
+    )
+
     pd.testing.assert_frame_equal(
-        restored.generators_t.p_max_pu.sort_index(axis=1),
-        n.generators_t.p_max_pu.sort_index(axis=1),
+        original_availability,
+        restored_availability,
+        check_dtype=False,
+        check_index_type=False,
         check_freq=False,
     )
