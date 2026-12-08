@@ -1,7 +1,7 @@
 bidding_zone,carrier,segment,capacity_share,offer_price
-DE-LU,solar,01-negative,0.30,-20.0
-DE-LU,solar,02-zero,0.50,0.0
-DE-LU,solar,03-positive,0.20,10.0
-DE-LU,onwind,01-negative,0.25,-15.0
-DE-LU,onwind,02-zero,0.50,0.0
-DE-LU,onwind,03-positive,0.25,8.0
+DE00AC,solar,01-negative,0.30,-20.0
+DE00AC,solar,02-zero,0.50,0.0
+DE00AC,solar,03-positive,0.20,10.0
+DE00AC,onwind,01-negative,0.25,-15.0
+DE00AC,onwind,02-zero,0.50,0.0
+DE00AC,onwind,03-positive,0.25,8.0

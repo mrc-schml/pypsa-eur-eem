@@ -4,8 +4,6 @@
 
 """Transform generators for the bidding-zone market model."""
 
-from __future__ import annotations
-
 import logging
 from pathlib import Path
 from typing import Any
@@ -503,7 +501,7 @@ def main() -> None:
         resolution.get("enabled", False)
         and segment_config.get("enabled", False)
     ):
-        validation_config = resolution.get(
+        validation_config = segment_config.get(
             "validation",
             {},
         )

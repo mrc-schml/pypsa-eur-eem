@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from generator_resolution.common import (
@@ -16,6 +17,63 @@ from generator_resolution.common import (
     make_generator_name,
     validate_required_columns,
 )
+
+
+def _get_aggregation_weights(
+    generators: pd.DataFrame,
+    *,
+    bidding_zone: str,
+    carrier: str,
+) -> pd.Series:
+    """Return robust weights for aggregating generator attributes and profiles.
+
+    Installed capacity is preferred. If the group has zero installed capacity,
+    finite positive ``p_nom_max`` is used as a proxy for expansion potential.
+    If neither provides positive weights, equal weighting is used.
+    """
+    capacities = pd.to_numeric(
+        generators["p_nom"],
+        errors="coerce",
+    )
+
+    if capacities.isna().any():
+        msg = (
+            "Generator capacities contain missing or non-numeric "
+            f"values for {bidding_zone}/{carrier}."
+        )
+        raise ValueError(msg)
+
+    if (capacities < 0.0).any():
+        msg = (
+            "Generator capacities must be non-negative for "
+            f"{bidding_zone}/{carrier}."
+        )
+        raise ValueError(msg)
+
+    if capacities.sum() > 0.0:
+        return capacities.astype(float)
+
+    if "p_nom_max" in generators.columns:
+        expansion_weights = pd.to_numeric(
+            generators["p_nom_max"],
+            errors="coerce",
+        )
+
+        expansion_weights = (
+            expansion_weights
+            .replace([np.inf, -np.inf], np.nan)
+            .fillna(0.0)
+            .clip(lower=0.0)
+        )
+
+        if expansion_weights.sum() > 0.0:
+            return expansion_weights.astype(float)
+
+    return pd.Series(
+        1.0,
+        index=generators.index,
+        dtype=float,
+    )
 
 
 def aggregate_generator_group(
@@ -65,23 +123,25 @@ def aggregate_generator_group(
 
     if capacities.isna().any():
         msg = (
-            f"Generator capacities contain missing or non-numeric "
+            "Generator capacities contain missing or non-numeric "
             f"values for {bidding_zone}/{carrier}."
         )
         raise ValueError(msg)
 
     if (capacities < 0.0).any():
-        msg = "Generator capacities must be non-negative."
+        msg = (
+            "Generator capacities must be non-negative for "
+            f"{bidding_zone}/{carrier}."
+        )
         raise ValueError(msg)
 
     total_capacity = float(capacities.sum())
 
-    if total_capacity <= 0.0:
-        msg = (
-            f"Total capacity must be positive for "
-            f"{bidding_zone}/{carrier}."
-        )
-        raise ValueError(msg)
+    weights = _get_aggregation_weights(
+        generators,
+        bidding_zone=bidding_zone,
+        carrier=carrier,
+    )
 
     generator_name = make_generator_name(
         bidding_zone=bidding_zone,
@@ -114,22 +174,22 @@ def aggregate_generator_group(
         "p_nom": total_capacity,
         "marginal_cost": capacity_weighted_average(
             generators["marginal_cost"],
-            capacities,
+            weights,
             default=0.0,
         ),
         "efficiency": capacity_weighted_average(
             generators["efficiency"],
-            capacities,
+            weights,
             default=1.0,
         ),
         "p_min_pu": capacity_weighted_average(
             p_min_pu,
-            capacities,
+            weights,
             default=0.0,
         ),
         "p_max_pu": capacity_weighted_average(
             p_max_pu,
-            capacities,
+            weights,
             default=1.0,
         ),
         "committable": False,
@@ -185,31 +245,30 @@ def aggregate_generator_timeseries(
         )
         raise ValueError(msg)
 
-    capacities = pd.to_numeric(
-        generators["p_nom"],
-        errors="coerce",
+    weights = _get_aggregation_weights(
+        generators,
+        bidding_zone=bidding_zone,
+        carrier=carrier,
     )
 
-    if capacities.isna().any():
-        msg = (
-            f"Generator capacities contain missing or non-numeric "
-            f"values for {bidding_zone}/{carrier}."
-        )
-        raise ValueError(msg)
+    missing_generators = generators.index.difference(
+        availability.columns
+    )
 
-    total_capacity = float(capacities.sum())
-
-    if total_capacity <= 0.0:
+    if not missing_generators.empty:
         msg = (
-            f"Total capacity must be positive for "
+            "Availability data are missing for generators "
+            f"{missing_generators.tolist()} in "
             f"{bidding_zone}/{carrier}."
         )
         raise ValueError(msg)
 
     available_capacity = aggregate_available_capacity(
-        capacities=capacities,
+        capacities=weights,
         availability=availability,
     )
+
+    total_weight = float(weights.sum())
 
     generator_name = make_generator_name(
         bidding_zone=bidding_zone,
@@ -217,7 +276,7 @@ def aggregate_generator_timeseries(
         representation="aggregate",
     )
 
-    per_unit_availability = available_capacity / total_capacity
+    per_unit_availability = available_capacity / total_weight
 
     return pd.DataFrame(
         {
