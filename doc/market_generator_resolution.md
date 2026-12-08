@@ -60,7 +60,7 @@ market_model:
 
 The feature is disabled by default.
 
-### Configuration parameters
+### Configuration Parameters
 
 | Parameter | Description |
 |---|---|
@@ -78,7 +78,7 @@ The feature is disabled by default.
 
 ## Example Configuration
 
-The following example segments solar and onshore wind generators in the German-Luxembourg bidding zone.
+The following example segments solar and onshore wind generators in the Germany-Luxembourg (`DE-LU`) bidding zone.
 
 ```yaml
 market_model:
@@ -142,7 +142,7 @@ The example file must be copied or adapted to create the actual segment-definiti
 | `capacity_share` | Share of the total installed capacity assigned to the segment. |
 | `offer_price` | Segment offer price in EUR/MWh or markup, depending on the cost mode. |
 
-### Example
+### Example Segment File
 
 ```csv
 bidding_zone,carrier,segment,capacity_share,offer_price
@@ -201,7 +201,7 @@ $$
 
 The transformation therefore preserves total installed capacity.
 
-### Example
+### Example Capacity Split
 
 Assume 10 GW of installed solar capacity in `DE-LU`.
 
@@ -293,7 +293,7 @@ $$
 
 This ensures that segmentation does not artificially increase or decrease available generation capacity.
 
-### Example
+### Example Available Capacity
 
 Assume:
 
