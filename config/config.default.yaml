@@ -700,6 +700,29 @@ existing_capacities:
     - IT
     year: 2025
 
+## -- New Development by mrc-schml: Generator segmentation --
+
+market_model:
+  generator_resolution:
+    enabled: false
+    default_mode: aggregate
+
+    segment:
+      enabled: false
+      carriers: []
+      bidding_zones: []
+      all_bidding_zones: false
+
+      definitions:
+        path: data/market_model/generator_segments.csv
+
+      cost_mode: absolute
+
+      validation:
+        share_tolerance: 1.0e-8
+        require_positive_shares: true
+        require_monotonic_prices: true
+
 # docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#sector_cf
 sector:
   enabled: true

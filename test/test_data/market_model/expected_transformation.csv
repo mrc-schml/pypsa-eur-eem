@@ -1,0 +1,8 @@
+name,bidding_zone,carrier,market_model_kind,p_nom,marginal_cost
+DE-LU::solar::segment::01-negative,DE-LU,solar,segment,150,-20
+DE-LU::solar::segment::02-zero,DE-LU,solar,segment,250,0
+DE-LU::solar::segment::03-positive,DE-LU,solar,segment,100,10
+DE-LU::onwind::segment::01-negative,DE-LU,onwind,segment,175,-15
+DE-LU::onwind::segment::02-zero,DE-LU,onwind,segment,350,0
+DE-LU::onwind::segment::03-positive,DE-LU,onwind,segment,175,8
+FR::solar::aggregate,FR,solar,aggregate,400,0

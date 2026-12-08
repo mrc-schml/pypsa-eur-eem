@@ -1,0 +1,116 @@
+# SPDX-FileCopyrightText: Contributors to PyPSA-Eur
+#
+# SPDX-License-Identifier: MIT
+
+"""Tests for zone/carrier generator-resolution policies."""
+
+import pytest
+
+import sys
+
+sys.path.append("./scripts")
+
+from generator_resolution.policy import (
+    AGGREGATE_MODE,
+    SEGMENT_MODE,
+    build_resolution_policy,
+    resolve_generator_mode,
+)
+
+
+@pytest.fixture
+def base_config():
+    return {
+        "generator_resolution": {
+            "enabled": True,
+            "default_mode": "aggregate",
+            "segment": {
+                "enabled": True,
+                "carriers": [
+                    "solar",
+                    "onwind",
+                ],
+                "bidding_zones": [
+                    "DE-LU",
+                ],
+                "all_bidding_zones": False,
+            },
+        }
+    }
+
+
+def test_disabled_resolution_returns_default_mode(base_config):
+    base_config["generator_resolution"]["enabled"] = False
+
+    mode = resolve_generator_mode(
+        bidding_zone="DE-LU",
+        carrier="solar",
+        market_model_config=base_config,
+        available_zones={"DE-LU", "FR"},
+    )
+
+    assert mode == AGGREGATE_MODE
+
+
+def test_selected_zone_and_carrier_are_segmented(base_config):
+    mode = resolve_generator_mode(
+        bidding_zone="DE-LU",
+        carrier="solar",
+        market_model_config=base_config,
+        available_zones={"DE-LU", "FR"},
+    )
+
+    assert mode == SEGMENT_MODE
+
+
+def test_unselected_zone_is_aggregated(base_config):
+    mode = resolve_generator_mode(
+        bidding_zone="FR",
+        carrier="solar",
+        market_model_config=base_config,
+        available_zones={"DE-LU", "FR"},
+    )
+
+    assert mode == AGGREGATE_MODE
+
+
+def test_unselected_carrier_is_aggregated(base_config):
+    mode = resolve_generator_mode(
+        bidding_zone="DE-LU",
+        carrier="OCGT",
+        market_model_config=base_config,
+        available_zones={"DE-LU", "FR"},
+    )
+
+    assert mode == AGGREGATE_MODE
+
+
+def test_all_bidding_zones_segments_selected_carrier(base_config):
+    segment = base_config["generator_resolution"]["segment"]
+    segment["all_bidding_zones"] = True
+    segment["bidding_zones"] = []
+
+    mode = resolve_generator_mode(
+        bidding_zone="FR",
+        carrier="onwind",
+        market_model_config=base_config,
+        available_zones={"DE-LU", "FR"},
+    )
+
+    assert mode == SEGMENT_MODE
+
+
+def test_missing_configured_zone_raises(base_config):
+    base_config["generator_resolution"]["segment"][
+        "bidding_zones"
+    ] = ["UNKNOWN"]
+
+    with pytest.raises(
+        ValueError,
+        match="not available",
+    ):
+        build_resolution_policy(
+            bidding_zones={"DE-LU", "FR"},
+            carriers={"solar", "onwind"},
+            market_model_config=base_config,
+        )

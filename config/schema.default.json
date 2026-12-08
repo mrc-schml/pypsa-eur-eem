@@ -79,6 +79,203 @@
           "default": false,
           "description": "Parameter adjustments applied in `prepare_network`."
         },
+        "market_model": {
+          "type": "object",
+          "description": "Configuration for custom bidding-zone market-model extensions.",
+          "default": {
+            "generator_resolution": {
+              "enabled": false,
+              "default_mode": "aggregate",
+              "segment": {
+                "enabled": false,
+                "carriers": [],
+                "bidding_zones": [],
+                "all_bidding_zones": false,
+                "definitions": {
+                  "path": "data/market_model/generator_segments.csv"
+                },
+                "cost_mode": "absolute",
+                "validation": {
+                  "share_tolerance": 1e-8,
+                  "require_positive_shares": true,
+                  "require_monotonic_prices": true
+                }
+              }
+            }
+          },
+          "properties": {
+            "generator_resolution": {
+              "type": "object",
+              "description": "Controls generator representation in the bidding-zone market model.",
+              "default": {
+                "enabled": false,
+                "default_mode": "aggregate",
+                "segment": {
+                  "enabled": false,
+                  "carriers": [],
+                  "bidding_zones": [],
+                  "all_bidding_zones": false,
+                  "definitions": {
+                    "path": "data/market_model/generator_segments.csv"
+                  },
+                  "cost_mode": "absolute",
+                  "validation": {
+                    "share_tolerance": 1e-8,
+                    "require_positive_shares": true,
+                    "require_monotonic_prices": true
+                  }
+                }
+              },
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Enable the custom generator-resolution transformation.",
+                  "default": false
+                },
+                "default_mode": {
+                  "type": "string",
+                  "description": "Generator representation used where no explicit resolution policy applies.",
+                  "enum": [
+                    "aggregate"
+                  ],
+                  "default": "aggregate"
+                },
+                "segment": {
+                  "type": "object",
+                  "description": "Configuration for zonal generator offer segments.",
+                  "default": {
+                    "enabled": false,
+                    "carriers": [],
+                    "bidding_zones": [],
+                    "all_bidding_zones": false,
+                    "definitions": {
+                      "path": "data/market_model/generator_segments.csv"
+                    },
+                    "cost_mode": "absolute",
+                    "validation": {
+                      "share_tolerance": 1e-8,
+                      "require_positive_shares": true,
+                      "require_monotonic_prices": true
+                    }
+                  },
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Enable generator segmentation.",
+                      "default": false
+                    },
+                    "carriers": {
+                      "type": "array",
+                      "description": "PyPSA carrier names to segment.",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "uniqueItems": true,
+                      "default": []
+                    },
+                    "bidding_zones": {
+                      "type": "array",
+                      "description": "Bidding zones in which the configured carriers are segmented.",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "uniqueItems": true,
+                      "default": []
+                    },
+                    "all_bidding_zones": {
+                      "type": "boolean",
+                      "description": "Segment the configured carriers in all bidding zones and ignore bidding_zones.",
+                      "default": false
+                    },
+                    "definitions": {
+                      "type": "object",
+                      "description": "Segment-definition input.",
+                      "default": {
+                        "path": "data/market_model/generator_segments.csv"
+                      },
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "Repository-relative path to the segment-definition CSV.",
+                          "minLength": 1,
+                          "default": "data/market_model/generator_segments.csv"
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "cost_mode": {
+                      "type": "string",
+                      "description": "Interpret offer_price as the final marginal cost or as a markup over the source fleet marginal cost.",
+                      "enum": [
+                        "absolute",
+                        "markup"
+                      ],
+                      "default": "absolute"
+                    },
+                    "validation": {
+                      "type": "object",
+                      "description": "Validation settings for segment definitions.",
+                      "default": {
+                        "share_tolerance": 1e-8,
+                        "require_positive_shares": true,
+                        "require_monotonic_prices": true
+                      },
+                      "properties": {
+                        "share_tolerance": {
+                          "type": "number",
+                          "description": "Absolute tolerance for checking that capacity shares sum to one.",
+                          "exclusiveMinimum": 0,
+                          "default": 1e-8
+                        },
+                        "require_positive_shares": {
+                          "type": "boolean",
+                          "description": "Reject zero or negative capacity shares.",
+                          "default": true
+                        },
+                        "require_monotonic_prices": {
+                          "type": "boolean",
+                          "description": "Require offer prices to be non-decreasing in segment order.",
+                          "default": true
+                        }
+                      },
+                      "required": [
+                        "share_tolerance",
+                        "require_positive_shares",
+                        "require_monotonic_prices"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "carriers",
+                    "bidding_zones",
+                    "all_bidding_zones",
+                    "definitions",
+                    "cost_mode",
+                    "validation"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "enabled",
+                "default_mode",
+                "segment"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "generator_resolution"
+          ],
+          "additionalProperties": false
+        },
         "sector": {
           "anyOf": [
             {

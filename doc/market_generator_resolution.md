@@ -1,0 +1,608 @@
+# Market Generator Resolution
+
+## Overview
+
+This extension introduces configurable generator resolution for bidding-zone electricity market simulations in PyPSA-Eur.
+
+The initial implementation supports two representation modes:
+
+- **Aggregate:** Represent a generation technology using one aggregated generator per bidding zone.
+- **Segment:** Represent a generation technology using multiple bidding segments with configurable capacity shares and offer prices.
+
+The framework is designed to support individual generator preservation in a future extension.
+
+Generator transformations are implemented as a separate Snakemake workflow step. The standard PyPSA-Eur composed and solved networks remain unchanged.
+
+## Motivation
+
+Standard generator aggregation represents each generation technology using aggregated generation capacity and marginal costs. This limits the representation of heterogeneous bidding behaviour within a technology.
+
+For example, solar and onshore wind generators may submit different electricity-market offers depending on:
+
+- Renewable support schemes
+- Power purchase agreements
+- Curtailment opportunity costs
+- Contractual obligations
+- Other economic incentives
+
+Generator segmentation allows such heterogeneity to be represented without modelling every physical power plant individually.
+
+The resulting market model can represent a stepped supply curve for each configured technology and bidding zone.
+
+## Configuration
+
+The extension is configured through the `market_model.generator_resolution` section.
+
+The default configuration is defined in `config/config.default.yaml`.
+
+```yaml
+market_model:
+  generator_resolution:
+    enabled: false
+    default_mode: aggregate
+
+    segment:
+      enabled: false
+      carriers: []
+      bidding_zones: []
+      all_bidding_zones: false
+
+      definitions:
+        path: data/market_model/generator_segments.csv
+
+      cost_mode: absolute
+
+    validation:
+      share_tolerance: 1.0e-8
+      require_positive_shares: true
+      require_monotonic_prices: true
+```
+
+The feature is disabled by default.
+
+### Configuration parameters
+
+| Parameter | Description |
+|---|---|
+| `generator_resolution.enabled` | Enables the generator-resolution transformation. |
+| `generator_resolution.default_mode` | Default representation for configured carriers outside selected segmentation zones. Currently `aggregate`. |
+| `segment.enabled` | Enables generator segmentation. |
+| `segment.carriers` | List of PyPSA generator carriers to transform. |
+| `segment.bidding_zones` | Bidding zones in which segmentation is applied. |
+| `segment.all_bidding_zones` | Applies segmentation to all available bidding zones when enabled. |
+| `segment.definitions.path` | Path to the segment-definition CSV. |
+| `segment.cost_mode` | Determines how segment offer prices are interpreted. |
+| `validation.share_tolerance` | Numerical tolerance for capacity-share validation. |
+| `validation.require_positive_shares` | Requires strictly positive segment capacity shares. |
+| `validation.require_monotonic_prices` | Requires non-decreasing offer prices in CSV order. |
+
+## Example Configuration
+
+The following example segments solar and onshore wind generators in the German-Luxembourg bidding zone.
+
+```yaml
+market_model:
+  generator_resolution:
+    enabled: true
+    default_mode: aggregate
+
+    segment:
+      enabled: true
+
+      carriers:
+        - solar
+        - onwind
+
+      bidding_zones:
+        - DE-LU
+
+      all_bidding_zones: false
+
+      definitions:
+        path: data/market_model/generator_segments.csv
+
+      cost_mode: absolute
+
+    validation:
+      share_tolerance: 1.0e-8
+      require_positive_shares: true
+      require_monotonic_prices: true
+```
+
+With this configuration:
+
+- `solar` is segmented in `DE-LU`.
+- `onwind` is segmented in `DE-LU`.
+- Both carriers are aggregated in other bidding zones.
+- Other generator carriers remain unchanged.
+
+The bidding-zone identifiers must match the corresponding electricity bus names in the input network.
+
+## Segment Definitions
+
+Generator segments are defined in a CSV file.
+
+The default location is:
+
+`data/market_model/generator_segments.csv`
+
+An example file is provided at:
+
+`data/market_model/generator_segments.csv.example`
+
+The example file must be copied or adapted to create the actual segment-definition CSV.
+
+### Required Columns
+
+| Column | Description |
+|---|---|
+| `bidding_zone` | Bidding zone in which the segment is created. |
+| `carrier` | Original PyPSA generator carrier. |
+| `segment` | Unique segment identifier within the bidding-zone/carrier combination. |
+| `capacity_share` | Share of the total installed capacity assigned to the segment. |
+| `offer_price` | Segment offer price in EUR/MWh or markup, depending on the cost mode. |
+
+### Example
+
+```csv
+bidding_zone,carrier,segment,capacity_share,offer_price
+DE-LU,solar,01-negative,0.30,-20.0
+DE-LU,solar,02-zero,0.50,0.0
+DE-LU,solar,03-positive,0.20,10.0
+DE-LU,onwind,01-negative,0.25,-15.0
+DE-LU,onwind,02-zero,0.50,0.0
+DE-LU,onwind,03-positive,0.25,8.0
+```
+
+The number of rows determines the number of segments for each bidding-zone/carrier combination.
+
+The capacity shares must sum to one:
+
+$$
+\sum_s \alpha_{z,c,s} = 1
+$$
+
+where:
+
+- $z$ denotes the bidding zone.
+- $c$ denotes the generator carrier.
+- $s$ denotes the segment.
+- $\alpha_{z,c,s}$ denotes the segment capacity share.
+
+Segment identifiers must be unique within each bidding-zone/carrier combination.
+
+When monotonic price validation is enabled, offer prices must be non-decreasing in CSV row order.
+
+The offer prices in this example are illustrative and are not calibrated to observed electricity-market bids.
+
+## Segmentation Methodology
+
+### Installed Capacity
+
+For each bidding zone and carrier, the original installed capacity is calculated as:
+
+$$
+P_{z,c} = \sum_{g \in G_{z,c}} P_g
+$$
+
+where $G_{z,c}$ is the set of generators belonging to bidding zone $z$ and carrier $c$.
+
+Each segment receives a configured share:
+
+$$
+P_{z,c,s} = \alpha_{z,c,s} P_{z,c}
+$$
+
+Consequently:
+
+$$
+\sum_s P_{z,c,s} = P_{z,c}
+$$
+
+The transformation therefore preserves total installed capacity.
+
+### Example
+
+Assume 10 GW of installed solar capacity in `DE-LU`.
+
+| Segment | Capacity share | Installed capacity | Offer price |
+|---|---:|---:|---:|
+| 01-negative | 30% | 3 GW | -20 EUR/MWh |
+| 02-zero | 50% | 5 GW | 0 EUR/MWh |
+| 03-positive | 20% | 2 GW | 10 EUR/MWh |
+| **Total** | **100%** | **10 GW** | |
+
+The resulting generators represent bidding blocks rather than individual physical power plants.
+
+### Offer Prices
+
+Two cost modes are supported.
+
+#### Absolute Mode
+
+The configured `offer_price` becomes the generator's marginal cost:
+
+$$
+MC_{z,c,s} = b_{z,c,s}
+$$
+
+where $b_{z,c,s}$ is the configured offer price.
+
+#### Markup Mode
+
+The configured offer price is interpreted as a markup over the capacity-weighted marginal cost of the original generator fleet:
+
+$$
+MC_{z,c,s} = \overline{MC}_{z,c} + b_{z,c,s}
+$$
+
+where:
+
+$$
+\overline{MC}_{z,c}
+=
+\frac{
+    \sum_{g \in G_{z,c}} P_g MC_g
+}{
+    \sum_{g \in G_{z,c}} P_g
+}
+$$
+
+The cost mode is selected through `segment.cost_mode`.
+
+Both modes support positive and negative offer prices or markups.
+
+## Availability Profiles
+
+Generator segmentation preserves the total available generation capacity in every snapshot.
+
+For each bidding-zone/carrier combination, the original available capacity is:
+
+$$
+A_{z,c,t}
+=
+\sum_{g \in G_{z,c}} P_g a_{g,t}
+$$
+
+where:
+
+- $P_g$ is the installed capacity of generator $g$.
+- $a_{g,t}$ is its per-unit availability in snapshot $t$.
+
+The aggregated availability factor is:
+
+$$
+a_{z,c,t}
+=
+\frac{A_{z,c,t}}{P_{z,c}}
+$$
+
+Every segment receives this availability factor:
+
+$$
+a_{z,c,s,t} = a_{z,c,t}
+$$
+
+Consequently:
+
+$$
+\sum_s P_{z,c,s} a_{z,c,s,t}
+=
+A_{z,c,t}
+$$
+
+This ensures that segmentation does not artificially increase or decrease available generation capacity.
+
+### Example
+
+Assume:
+
+- 10 GW installed solar capacity.
+- Hourly availability factor of 0.6.
+
+The total available capacity is 6 GW.
+
+| Segment | Installed capacity | Available capacity |
+|---|---:|---:|
+| 01-negative | 3 GW | 1.8 GW |
+| 02-zero | 5 GW | 3.0 GW |
+| 03-positive | 2 GW | 1.2 GW |
+| **Total** | **10 GW** | **6 GW** |
+
+All segments receive the same capacity-weighted availability factor.
+
+Individual source-generator availability profiles are not preserved separately.
+
+## Aggregation Outside Selected Bidding Zones
+
+Configured carriers are aggregated outside the selected segmentation zones.
+
+For example:
+
+| Bidding zone | Carrier | Representation |
+|---|---|---|
+| DE-LU | solar | Segment |
+| DE-LU | onwind | Segment |
+| FR | solar | Aggregate |
+| FR | onwind | Aggregate |
+| NL | solar | Aggregate |
+| NL | onwind | Aggregate |
+
+Aggregation produces one generator per bidding-zone/carrier combination.
+
+Installed capacities are summed, while supported static attributes are calculated using capacity-weighted averages.
+
+Hourly availability is aggregated to preserve total available capacity.
+
+### Capacity-Weighted Attributes
+
+For a static generator attribute $x_g$, the aggregated value is:
+
+$$
+\overline{x}_{z,c}
+=
+\frac{
+    \sum_{g \in G_{z,c}} P_g x_g
+}{
+    \sum_{g \in G_{z,c}} P_g
+}
+$$
+
+This approach is applied to supported attributes such as:
+
+- Marginal costs
+- Generator efficiency
+- Static minimum per-unit output
+- Static maximum per-unit output
+
+Not all physical or operational generator characteristics can be represented meaningfully by capacity-weighted averages.
+
+In particular, unit-commitment and ramping constraints require separate treatment.
+
+## Generator-Resolution Policies
+
+The representation is determined independently for each bidding-zone/carrier combination.
+
+The current implementation supports:
+
+- `aggregate`
+- `segment`
+
+The resolution policy is implemented in:
+
+`scripts/generator_resolution/policy.py`
+
+The transformation uses the configured carriers and bidding zones to select the appropriate representation.
+
+### Policy Selection
+
+The policy follows these principles:
+
+1. If generator resolution is disabled, the network remains unchanged.
+2. If segmentation is enabled, configured carriers are selected for transformation.
+3. Selected carriers in configured bidding zones are segmented.
+4. Selected carriers outside configured bidding zones are aggregated.
+5. Unconfigured carriers remain unchanged.
+
+A future extension will introduce an additional mode:
+
+- `individual`
+
+This will allow physical power plants to be preserved in selected bidding zones.
+
+## Snakemake Integration
+
+The transformation is implemented as a separate Snakemake rule:
+
+`transform_market_generators`
+
+The rule is defined in:
+
+`rules/market_model.smk`
+
+The corresponding transformation script is:
+
+`scripts/transform_market_generators.py`
+
+### Workflow
+
+The transformation takes place after network composition.
+
+1. Build the electricity network.
+2. Cluster the network.
+3. Compose the network for the planning horizon.
+4. Transform generators according to the configured resolution policies.
+5. Export the transformed market-model network.
+
+The transformation does not automatically replace the standard PyPSA-Eur solve workflow.
+
+### Inputs
+
+The rule uses:
+
+- The composed PyPSA-Eur network.
+- The resolved market-model configuration.
+- The segment-definition CSV when segmentation is enabled.
+
+The composed network follows the naming convention:
+
+`networks/composed_{horizon}.nc`
+
+### Outputs
+
+The rule produces:
+
+| Output | Description |
+|---|---|
+| `networks/composed_{horizon}_market_generators.nc` | Transformed PyPSA network. |
+| `market_model/generator_transformation_{horizon}.csv` | Generator-level transformation audit. |
+| `market_model/generator_reconciliation_{horizon}.csv` | Installed-capacity reconciliation. |
+
+The output paths are resolved using PyPSA-Eur's `resources()` helper.
+
+The original composed network is not overwritten.
+
+### Scenario Configuration
+
+The Snakemake rule uses PyPSA-Eur's configuration helpers:
+
+- `get_config(wildcards)`
+- `config_provider()`
+
+This allows generator segmentation to be configured independently for different scenarios.
+
+## Validation
+
+The transformation includes validation of:
+
+- Installed-capacity conservation.
+- Hourly available-capacity conservation.
+- Segment capacity shares.
+- Segment offer prices.
+- Unique generator names.
+- Valid bidding-zone assignments.
+- Fixed generator capacities.
+
+### Capacity Reconciliation
+
+Installed capacity is compared before and after the transformation for each bidding-zone/carrier combination.
+
+The reconciliation output contains:
+
+| Column | Description |
+|---|---|
+| `bidding_zone` | Bidding-zone identifier. |
+| `carrier` | Generator carrier. |
+| `before_mw` | Installed capacity before transformation. |
+| `after_mw` | Installed capacity after transformation. |
+| `difference_mw` | Difference between transformed and original capacity. |
+
+The difference is calculated as:
+
+$$
+\Delta P_{z,c}
+=
+P_{z,c}^{after}
+-
+P_{z,c}^{before}
+$$
+
+Successful capacity conservation requires:
+
+$$
+\left|\Delta P_{z,c}\right| \leq \varepsilon
+$$
+
+where $\varepsilon$ represents the configured numerical tolerance.
+
+Hourly available capacity is validated separately for every snapshot.
+
+### Automated Tests
+
+Tests are located in:
+
+- `test/test_generator_resolution_policy.py`
+- `test/test_generator_aggregation.py`
+- `test/test_generator_segmentation.py`
+- `test/test_transform_market_generators.py`
+
+The tests cover:
+
+1. Resolution-policy selection.
+2. Capacity-weighted aggregation.
+3. Segment-definition validation.
+4. Absolute offer prices.
+5. Markup-based offer prices.
+6. Installed-capacity conservation.
+7. Hourly available-capacity conservation.
+8. Preservation of unconfigured generators.
+9. Disabled-feature behaviour.
+10. Rejection of extendable generators.
+11. NetCDF export and reimport.
+
+The initial implementation passed 26 Python unit and integration tests.
+
+### Validation Before Merging
+
+Before merging changes to the transformation workflow, verify:
+
+- [ ] All relevant Python tests pass.
+- [ ] Ruff linting and formatting checks pass.
+- [ ] The Snakemake dry-run resolves the correct dependencies.
+- [ ] The transformed market-model network can be generated.
+- [ ] Installed capacity is conserved.
+- [ ] Hourly available capacity is conserved.
+- [ ] Unconfigured generators remain unchanged.
+- [ ] NetCDF export and reimport preserve relevant generator attributes.
+- [ ] Audit and reconciliation outputs contain the expected results.
+
+## Limitations
+
+### Fixed Generator Capacities
+
+The current implementation requires fixed installed capacities.
+
+Generators with `p_nom_extendable=True` are rejected.
+
+Segmenting extendable generators would require additional treatment of investment variables and expansion constraints.
+
+### Bidding-Zone Representation
+
+The current transformation assumes that generator buses correspond to bidding-zone identifiers.
+
+A more detailed nodal network would require an explicit bus-to-bidding-zone mapping.
+
+### Time-Dependent Attributes
+
+The current implementation transforms time-dependent `p_max_pu` availability profiles.
+
+Other time-dependent attributes, including marginal costs and operational constraints, are not fully supported.
+
+### Physical Interpretation
+
+Segments represent market bidding blocks, not physical generating units.
+
+They should therefore not be interpreted as individual power plants or assigned binary unit-commitment decisions.
+
+### Market-Price Interpretation
+
+The transformation changes the representation of generator offers but does not itself perform market clearing.
+
+The resulting prices depend on the subsequent optimisation model, network constraints, and bidding assumptions.
+
+### Calibration
+
+The example capacity shares and offer prices are illustrative.
+
+Empirical calibration is required before drawing conclusions about electricity-price formation or variability.
+
+## Planned Extensions
+
+The generator-resolution framework is designed to support additional market-modelling features.
+
+Planned extensions include:
+
+1. **Individual generator preservation** in selected bidding zones.
+2. Configurable cross-border NTC capacities.
+3. Unit commitment for preserved physical generators.
+4. Reserve co-optimisation.
+5. Scarcity pricing.
+6. Calibration of segment shares and offer prices against observed market behaviour.
+
+## Related Files
+
+| File | Purpose |
+|---|---|
+| `config/config.default.yaml` | Default generator-resolution configuration. |
+| `config/schema.default.json` | Configuration schema. |
+| `data/market_model/generator_segments.csv.example` | Example segment definitions. |
+| `rules/market_model.smk` | Snakemake integration. |
+| `scripts/transform_market_generators.py` | Main transformation script. |
+| `scripts/generator_resolution/policy.py` | Resolution-policy selection. |
+| `scripts/generator_resolution/common.py` | Shared transformation utilities. |
+| `scripts/generator_resolution/aggregate.py` | Generator aggregation. |
+| `scripts/generator_resolution/segment.py` | Generator segmentation. |
+| `test/test_generator_resolution_policy.py` | Resolution-policy tests. |
+| `test/test_generator_aggregation.py` | Aggregation tests. |
+| `test/test_generator_segmentation.py` | Segmentation tests. |
+| `test/test_transform_market_generators.py` | Integration tests. |
