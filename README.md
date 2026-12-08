@@ -56,6 +56,11 @@ them within each model region:
 
 ![sector diagram](doc/img/multisector_figure.png)
 
+# EE-M Market Model Extensions
+
+- [Generator Resolution and Segmentation](doc/market_generator_resolution.md):
+  Configurable zonal generator aggregation and segmentation with
+  capacity shares, offer prices, and availability conservation.
 
 
 # Warnings
