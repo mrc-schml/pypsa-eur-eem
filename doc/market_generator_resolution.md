@@ -158,16 +158,16 @@ The number of rows determines the number of segments for each bidding-zone/carri
 
 The capacity shares must sum to one:
 
-$$
+```math
 \sum_s \alpha_{z,c,s} = 1
-$$
+```
 
 where:
 
-- $z$ denotes the bidding zone.
-- $c$ denotes the generator carrier.
-- $s$ denotes the segment.
-- $\alpha_{z,c,s}$ denotes the segment capacity share.
+- $`z`$ denotes the bidding zone.
+- $`c`$ denotes the generator carrier.
+- $`s`$ denotes the segment.
+- $`\alpha_{z,c,s}`$ denotes the segment capacity share.
 
 Segment identifiers must be unique within each bidding-zone/carrier combination.
 
@@ -181,23 +181,23 @@ The offer prices in this example are illustrative and are not calibrated to obse
 
 For each bidding zone and carrier, the original installed capacity is calculated as:
 
-$$
+```math
 P_{z,c} = \sum_{g \in G_{z,c}} P_g
-$$
+```
 
-where $G_{z,c}$ is the set of generators belonging to bidding zone $z$ and carrier $c$.
+where $`G_{z,c}`$ is the set of generators belonging to bidding zone $`z`$ and carrier $`c`$.
 
 Each segment receives a configured share:
 
-$$
+```math
 P_{z,c,s} = \alpha_{z,c,s} P_{z,c}
-$$
+```
 
 Consequently:
 
-$$
+```math
 \sum_s P_{z,c,s} = P_{z,c}
-$$
+```
 
 The transformation therefore preserves total installed capacity.
 
@@ -222,31 +222,25 @@ Two cost modes are supported.
 
 The configured `offer_price` becomes the generator's marginal cost:
 
-$$
+```math
 MC_{z,c,s} = b_{z,c,s}
-$$
+```
 
-where $b_{z,c,s}$ is the configured offer price.
+where $`b_{z,c,s}`$ is the configured offer price.
 
 #### Markup Mode
 
 The configured offer price is interpreted as a markup over the capacity-weighted marginal cost of the original generator fleet:
 
-$$
+```math
 MC_{z,c,s} = \overline{MC}_{z,c} + b_{z,c,s}
-$$
+```
 
 where:
 
-$$
-\overline{MC}_{z,c}
-=
-\frac{
-    \sum_{g \in G_{z,c}} P_g MC_g
-}{
-    \sum_{g \in G_{z,c}} P_g
-}
-$$
+```math
+\overline{MC}_{z,c} = \frac{\sum_{g \in G_{z,c}} P_g MC_g}{\sum_{g \in G_{z,c}} P_g}
+```
 
 The cost mode is selected through `segment.cost_mode`.
 
@@ -258,38 +252,32 @@ Generator segmentation preserves the total available generation capacity in ever
 
 For each bidding-zone/carrier combination, the original available capacity is:
 
-$$
-A_{z,c,t}
-=
-\sum_{g \in G_{z,c}} P_g a_{g,t}
-$$
+```math
+A_{z,c,t} = \sum_{g \in G_{z,c}} P_g a_{g,t}
+```
 
 where:
 
-- $P_g$ is the installed capacity of generator $g$.
-- $a_{g,t}$ is its per-unit availability in snapshot $t$.
+- $`P_g`$ is the installed capacity of generator $`g`$.
+- $`a_{g,t}`$ is its per-unit availability in snapshot $`t`$.
 
 The aggregated availability factor is:
 
-$$
-a_{z,c,t}
-=
-\frac{A_{z,c,t}}{P_{z,c}}
-$$
+```math
+a_{z,c,t} = \frac{A_{z,c,t}}{P_{z,c}}
+```
 
 Every segment receives this availability factor:
 
-$$
+```math
 a_{z,c,s,t} = a_{z,c,t}
-$$
+```
 
 Consequently:
 
-$$
-\sum_s P_{z,c,s} a_{z,c,s,t}
-=
-A_{z,c,t}
-$$
+```math
+\sum_s P_{z,c,s} a_{z,c,s,t} = A_{z,c,t}
+```
 
 This ensures that segmentation does not artificially increase or decrease available generation capacity.
 
@@ -336,17 +324,11 @@ Hourly availability is aggregated to preserve total available capacity.
 
 ### Capacity-Weighted Attributes
 
-For a static generator attribute $x_g$, the aggregated value is:
+For a static generator attribute $`x_g`$, the aggregated value is:
 
-$$
-\overline{x}_{z,c}
-=
-\frac{
-    \sum_{g \in G_{z,c}} P_g x_g
-}{
-    \sum_{g \in G_{z,c}} P_g
-}
-$$
+```math
+\overline{x}_{z,c} = \frac{\sum_{g \in G_{z,c}} P_g x_g}{\sum_{g \in G_{z,c}} P_g}
+```
 
 This approach is applied to supported attributes such as:
 
@@ -479,21 +461,17 @@ The reconciliation output contains:
 
 The difference is calculated as:
 
-$$
-\Delta P_{z,c}
-=
-P_{z,c}^{after}
--
-P_{z,c}^{before}
-$$
+```math
+\Delta P_{z,c} = P_{z,c}^{\text{after}} - P_{z,c}^{\text{before}}
+```
 
 Successful capacity conservation requires:
 
-$$
+```math
 \left|\Delta P_{z,c}\right| \leq \varepsilon
-$$
+```
 
-where $\varepsilon$ represents the configured numerical tolerance.
+where $`\varepsilon`$ represents the configured numerical tolerance.
 
 Hourly available capacity is validated separately for every snapshot.
 
