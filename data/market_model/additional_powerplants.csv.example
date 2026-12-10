@@ -1,0 +1,2 @@
+plant_id,name,bidding_zone,carrier,capacity_mw,efficiency,marginal_cost
+example-additional-ccgt,Example additional CCGT,DE-LU,CCGT,400,0.58,72.0

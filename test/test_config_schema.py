@@ -119,6 +119,84 @@ def test_config_schema_json_in_sync(schema_file, pytestconfig):
     )
 
 
+def test_generator_preservation_defaults_are_disabled():
+    config = validate_config({})
+    resolution = config.market_model.generator_resolution
+
+    assert resolution.enabled is False
+    assert resolution.default_mode == "aggregate"
+    assert resolution.segment.enabled is False
+    assert resolution.segment.carriers == []
+    assert resolution.segment.bidding_zones == []
+    assert resolution.segment.cost_mode == "absolute"
+    assert resolution.individual.enabled is False
+    assert resolution.individual.all_bidding_zones is False
+    assert resolution.powerplants.use_pypsa_eur_output is True
+    assert resolution.powerplants.supplements == []
+
+
+def test_generator_preservation_config_accepts_ordered_supplements():
+    config = validate_config(
+        {
+            "market_model": {
+                "generator_resolution": {
+                    "individual": {
+                        "enabled": True,
+                        "carriers": ["CCGT"],
+                        "bidding_zones": ["DE-LU"],
+                        "all_bidding_zones": True,
+                    },
+                    "powerplants": {
+                        "supplements": [
+                            {
+                                "path": "data/market_model/powerplant_parameter_updates.csv",
+                                "mode": "update",
+                            },
+                            {
+                                "path": "data/market_model/additional_powerplants.csv",
+                                "mode": "append",
+                            },
+                        ],
+                    },
+                },
+            },
+        }
+    )
+
+    resolution = config.market_model.generator_resolution
+    assert resolution.individual.enabled is True
+    assert resolution.individual.carriers == ["CCGT"]
+    assert resolution.individual.all_bidding_zones is True
+    assert [item.mode for item in resolution.powerplants.supplements] == [
+        "update",
+        "append",
+    ]
+    assert all(
+        item.match_on == "plant_id" for item in resolution.powerplants.supplements
+    )
+
+
+def test_generator_preservation_rejects_invalid_supplement_mode():
+    invalid = find_invalid_entries(
+        {
+            "market_model": {
+                "generator_resolution": {
+                    "powerplants": {
+                        "supplements": [
+                            {
+                                "path": "data/market_model/plants.csv",
+                                "mode": "replace",
+                            },
+                        ],
+                    },
+                },
+            },
+        }
+    )
+
+    assert "market_model.generator_resolution.powerplants.supplements.0.mode" in invalid
+
+
 class TestPlanningHorizonsNormalization:
     """Tests for planning_horizons validation and normalization."""
 
