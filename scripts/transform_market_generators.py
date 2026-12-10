@@ -517,6 +517,14 @@ def transform_generators(
                 supplemented_powerplants["bidding_zone"].astype(str).eq(bidding_zone)
                 & supplemented_powerplants["carrier"].astype(str).eq(carrier)
             ]
+            if group.empty and plant_group.empty:
+                logger.warning(
+                    "Skipping individual preservation for %s/%s: no network "
+                    "generators and no powerplants exist.",
+                    bidding_zone,
+                    carrier,
+                )
+                continue
             group_marginal_cost = get_generator_marginal_cost_profiles(
                 network,
                 group.index,

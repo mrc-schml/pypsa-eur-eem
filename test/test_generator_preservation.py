@@ -351,3 +351,23 @@ def test_extendable_generators_outside_preserved_zones_rejected(
             native_powerplants=native_powerplants,
             bus_to_zone=bus_to_zone,
         )
+
+
+def test_preserved_pair_without_network_or_plants_is_skipped(
+    preservation_network,
+    preservation_config,
+    native_powerplants,
+    bus_to_zone,
+):
+    """A configured carrier absent from network and plants is ignored."""
+    preservation_config["generator_resolution"]["individual"]["carriers"].append(
+        "nuclear"
+    )
+    transform_generators(
+        preservation_network,
+        preservation_config,
+        pd.DataFrame(),
+        native_powerplants=native_powerplants,
+        bus_to_zone=bus_to_zone,
+    )
+    assert not preservation_network.generators["carrier"].eq("nuclear").any()
