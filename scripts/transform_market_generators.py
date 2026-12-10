@@ -47,6 +47,9 @@ GENERATOR_ATTRIBUTES = {
     "carrier",
     "p_nom",
     "p_nom_extendable",
+    "p_nom_min",
+    "p_nom_max",
+    "capital_cost",
     "marginal_cost",
     "efficiency",
     "build_year",
@@ -331,13 +334,6 @@ def transform_generators(
     ].copy()
     source_generators["bidding_zone"] = generator_zones.reindex(source_generators.index)
 
-    if not source_generators.empty and source_generators["p_nom_extendable"].any():
-        msg = (
-            "Generator transformation currently requires fixed "
-            "installed capacities. Extendable generators were found."
-        )
-        raise ValueError(msg)
-
     available_zones = sorted(network.buses.index.astype(str))
     available_carriers = sorted(
         carriers | set(source_generators["carrier"].astype(str))
@@ -348,6 +344,26 @@ def transform_generators(
         carriers=available_carriers,
         market_model_config=market_model_config,
     )
+
+    # Only individual preservation can split extendable fleets into fixed
+    # existing units plus an extendable expansion generator.
+    extendable = source_generators.loc[
+        source_generators["p_nom_extendable"].fillna(False).astype(bool)
+    ]
+    unsupported_extendable = [
+        name
+        for name, zone, carrier in extendable[["bidding_zone", "carrier"]]
+        .reset_index()
+        .itertuples(index=False, name=None)
+        if policy[(str(zone), str(carrier))] != INDIVIDUAL_MODE
+    ]
+    if unsupported_extendable:
+        msg = (
+            "Generator transformation requires fixed installed capacities "
+            "outside individually preserved zone/carrier pairs. Extendable "
+            f"generators were found: {sorted(unsupported_extendable)}."
+        )
+        raise ValueError(msg)
 
     individual_pairs = {
         pair for pair, mode in policy.items() if mode == INDIVIDUAL_MODE

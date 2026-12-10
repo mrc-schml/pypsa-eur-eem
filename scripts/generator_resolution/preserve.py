@@ -207,6 +207,93 @@ def map_powerplant_zones(
     return result
 
 
+EXPANSION_LABEL = "expansion"
+
+
+def _source_extendable_mask(
+    source_generators: pd.DataFrame,
+    *,
+    bidding_zone: str,
+    carrier: str,
+) -> pd.Series:
+    """Return the extendable flags of a composed fleet, rejecting mixed fleets."""
+    if source_generators.empty or "p_nom_extendable" not in source_generators:
+        return pd.Series(False, index=source_generators.index)
+    extendable = source_generators["p_nom_extendable"].fillna(False).astype(bool)
+    if extendable.any() and not extendable.all():
+        msg = (
+            f"Cannot preserve {bidding_zone}/{carrier} individually because "
+            "the composed fleet mixes extendable and fixed generators."
+        )
+        raise ValueError(msg)
+    return extendable
+
+
+def _build_expansion_row(
+    name: str,
+    source_generators: pd.DataFrame,
+    *,
+    existing_capacity: float,
+    marginal_cost: float | None,
+    efficiency: float | None,
+    p_min_pu: float | None,
+    p_max_pu: float | None,
+    availability: pd.Series | None,
+    bidding_zone: str,
+    carrier: str,
+) -> dict[str, Any]:
+    """Build the zero-capacity extendable generator for new capacity."""
+    capital_cost = _weighted_value(source_generators, "capital_cost")
+    if capital_cost is None:
+        msg = (
+            f"Extendable {bidding_zone}/{carrier} generators need a finite "
+            "capital_cost to be represented as an expansion generator."
+        )
+        raise ValueError(msg)
+    if marginal_cost is None or efficiency is None or availability is None:
+        msg = (
+            f"Cannot derive the expansion generator for {bidding_zone}/{carrier} "
+            "from the composed fleet."
+        )
+        raise ValueError(msg)
+
+    p_nom_max = float("inf")
+    if "p_nom_max" in source_generators:
+        limits = pd.to_numeric(source_generators["p_nom_max"], errors="coerce")
+        if limits.notna().all() and np.isfinite(limits.to_numpy(dtype=float)).all():
+            p_nom_max = max(float(limits.sum()) - existing_capacity, 0.0)
+
+    return {
+        "name": name,
+        "plant_id": EXPANSION_LABEL,
+        "plant_name": f"{bidding_zone} {carrier} expansion",
+        "bidding_zone": bidding_zone,
+        "bus": bidding_zone,
+        "carrier": carrier,
+        "source_carrier": carrier,
+        "p_nom": 0.0,
+        "p_nom_min": 0.0,
+        "p_nom_max": p_nom_max,
+        "p_nom_extendable": True,
+        "capital_cost": capital_cost,
+        "build_year": 0,
+        "lifetime": float("inf"),
+        "marginal_cost": marginal_cost,
+        "marginal_cost_source": "network_zone_carrier",
+        "efficiency": efficiency,
+        "efficiency_source": "network_zone_carrier",
+        "p_min_pu": p_min_pu if p_min_pu is not None else 0.0,
+        "p_max_pu": (p_max_pu if p_max_pu is not None else float(availability.iloc[0])),
+        "committable": False,
+        "market_model_kind": "individual_expansion",
+        "source_generator_count": len(source_generators),
+        "source_capacity": float(
+            pd.to_numeric(source_generators["p_nom"], errors="coerce").sum()
+        ),
+        "availability_source": "network_zone_carrier_common",
+    }
+
+
 def build_individual_generators(
     powerplants: pd.DataFrame,
     source_generators: pd.DataFrame,
@@ -511,6 +598,39 @@ def build_individual_generators(
         }
         rows.append(row)
         profiles[name] = profile
+
+    extendable = _source_extendable_mask(
+        source_generators,
+        bidding_zone=bidding_zone,
+        carrier=carrier,
+    )
+    if extendable.any():
+        expansion_name = make_generator_name(
+            bidding_zone,
+            carrier,
+            INDIVIDUAL_MODE_LABEL,
+            EXPANSION_LABEL,
+        )
+        if expansion_name in names:
+            msg = f"Individual generator names are duplicated: {expansion_name!r}."
+            raise ValueError(msg)
+        expansion = _build_expansion_row(
+            expansion_name,
+            source_generators,
+            existing_capacity=float(sum(row["p_nom"] for row in rows)),
+            marginal_cost=base_marginal_cost,
+            efficiency=base_efficiency,
+            p_min_pu=base_p_min_pu,
+            p_max_pu=base_p_max_pu,
+            availability=common_availability,
+            bidding_zone=bidding_zone,
+            carrier=carrier,
+        )
+        rows.append(expansion)
+        assert common_availability is not None
+        profiles[expansion_name] = common_availability
+        if common_marginal_cost is not None:
+            marginal_cost_profiles[expansion_name] = common_marginal_cost
 
     generators = pd.DataFrame(rows).set_index("name")
     availability = pd.DataFrame(profiles, index=source_availability.index)

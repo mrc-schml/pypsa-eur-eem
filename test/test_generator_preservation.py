@@ -288,3 +288,66 @@ def test_same_zone_carrier_segment_and_individual_conflict_fails_before_mutation
         network.generators_t.p_max_pu,
         original_availability,
     )
+
+
+def test_extendable_fleet_is_split_into_fixed_plants_and_expansion(
+    preservation_network,
+    preservation_config,
+    native_powerplants,
+    bus_to_zone,
+):
+    """Preserve existing units as fixed and keep an extendable expansion unit."""
+    network = preservation_network
+    network.generators.loc["DE_CCGT", "p_nom_extendable"] = True
+    network.generators.loc["DE_CCGT", "p_nom_min"] = 1000.0
+    network.generators.loc["DE_CCGT", "p_nom_max"] = 1600.0
+    network.generators.loc["DE_CCGT", "capital_cost"] = 55000.0
+
+    transform_generators(
+        network,
+        preservation_config,
+        pd.DataFrame(),
+        native_powerplants=native_powerplants,
+        bus_to_zone=bus_to_zone,
+    )
+
+    generators = network.generators
+    de_ccgt = generators.loc[
+        generators["bidding_zone"].eq("DE-LU") & generators["carrier"].eq("CCGT")
+    ]
+    fixed = de_ccgt.loc[de_ccgt["market_model_kind"].eq("individual")]
+    expansion = de_ccgt.loc[de_ccgt["market_model_kind"].eq("individual_expansion")]
+
+    assert not fixed["p_nom_extendable"].any()
+    assert fixed["p_nom"].sum() == pytest.approx(1000.0)
+    assert len(expansion) == 1
+    row = expansion.iloc[0]
+    assert bool(row["p_nom_extendable"])
+    assert row["p_nom"] == 0.0
+    assert row["p_nom_max"] == pytest.approx(600.0)
+    assert row["capital_cost"] == pytest.approx(55000.0)
+    assert row["marginal_cost"] == pytest.approx(80.0)
+    pd.testing.assert_series_equal(
+        network.generators_t.p_max_pu[expansion.index[0]],
+        pd.Series([0.2, 0.5, 0.8], index=network.snapshots),
+        check_names=False,
+    )
+
+
+def test_extendable_generators_outside_preserved_zones_rejected(
+    preservation_network,
+    preservation_config,
+    native_powerplants,
+    bus_to_zone,
+):
+    """Extendable fleets in aggregated zones remain unsupported."""
+    preservation_network.generators.loc["FR_CCGT", "p_nom_extendable"] = True
+
+    with pytest.raises(ValueError, match="fixed installed capacities"):
+        transform_generators(
+            preservation_network,
+            preservation_config,
+            pd.DataFrame(),
+            native_powerplants=native_powerplants,
+            bus_to_zone=bus_to_zone,
+        )

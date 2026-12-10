@@ -648,7 +648,16 @@ Before merging changes to the transformation workflow, verify:
 
 The current implementation requires fixed installed capacities.
 
-Generators with `p_nom_extendable=True` are rejected.
+Generators with `p_nom_extendable=True` are rejected, except in zone/carrier pairs preserved individually.
+
+For an extendable fleet in an individually preserved pair, each existing plant becomes a fixed generator (`p_nom_extendable=False`). One additional generator named `{zone}::{carrier}::individual::expansion` (`market_model_kind=individual_expansion`) keeps the extendability:
+
+- `p_nom=0`, `p_nom_extendable=True`
+- `p_nom_max` is the source `p_nom_max` minus the preserved capacity (infinite if unbounded)
+- `capital_cost` is the capacity-weighted source mean
+- marginal cost, efficiency and availability profiles are inherited from the fleet
+
+A fleet mixing extendable and fixed generators in one pair is rejected.
 
 Segmenting extendable generators would require additional treatment of investment variables and expansion constraints.
 
