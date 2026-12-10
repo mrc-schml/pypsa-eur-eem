@@ -188,10 +188,8 @@ def add_transformed_generator(
     network: pypsa.Network,
     name: str,
     generator: pd.Series,
-    availability: pd.Series,
-    marginal_cost_profile: pd.Series | None = None,
 ) -> None:
-    """Add a transformed generator and its availability profile."""
+    """Add a transformed generator's static attributes and metadata."""
     attributes = get_standard_generator_attributes(generator)
 
     network.add(
@@ -199,16 +197,6 @@ def add_transformed_generator(
         name,
         **attributes,
     )
-
-    network.generators_t.p_max_pu.loc[
-        network.snapshots,
-        name,
-    ] = availability.reindex(network.snapshots).astype(float)
-    if marginal_cost_profile is not None:
-        network.generators_t.marginal_cost.loc[
-            network.snapshots,
-            name,
-        ] = marginal_cost_profile.reindex(network.snapshots).astype(float)
 
     metadata = {
         "bidding_zone": generator.get(
@@ -245,6 +233,24 @@ def add_transformed_generator(
                 name,
                 attribute,
             ] = value
+
+
+def add_transformed_profiles(
+    network: pypsa.Network,
+    availability: pd.DataFrame,
+    marginal_cost: pd.DataFrame,
+) -> None:
+    """Attach availability and dynamic marginal-cost profiles in one step."""
+    for attribute, profiles in (
+        ("p_max_pu", availability),
+        ("marginal_cost", marginal_cost),
+    ):
+        if profiles.empty:
+            continue
+        existing = getattr(network.generators_t, attribute)
+        new_profiles = profiles.reindex(network.snapshots).astype(float)
+        combined = pd.concat([existing, new_profiles], axis="columns", sort=False)
+        setattr(network.generators_t, attribute, combined)
 
 
 def build_capacity_summary(
@@ -803,13 +809,13 @@ def transform_generators(
             network=network,
             name=str(name),
             generator=generator,
-            availability=transformed_availability[str(name)],
-            marginal_cost_profile=(
-                transformed_marginal_cost_profiles[str(name)]
-                if str(name) in transformed_marginal_cost_profiles
-                else None
-            ),
         )
+
+    add_transformed_profiles(
+        network=network,
+        availability=transformed_availability,
+        marginal_cost=transformed_marginal_cost_profiles,
+    )
 
     audit_columns = [
         "action",
