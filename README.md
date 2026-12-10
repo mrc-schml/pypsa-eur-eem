@@ -58,9 +58,9 @@ them within each model region:
 
 # EE-M Market Model Extensions
 
-- [Generator Resolution and Segmentation](doc/market_generator_resolution.md):
-  Configurable zonal generator aggregation and segmentation with
-  capacity shares, offer prices, and availability conservation.
+- [Generator Resolution, Segmentation, and Plant Preservation](doc/market_generator_resolution.md):
+  Configurable zonal aggregation, market-offer segments, and stable-ID
+  individual plant representation with capacity and availability checks.
 
 
 # Warnings

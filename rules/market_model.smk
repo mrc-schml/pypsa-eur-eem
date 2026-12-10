@@ -72,6 +72,7 @@ def individual_powerplant_inputs(wildcards):
 
 
 rule transform_market_generators:
+    """Transform generators into the configured bidding-zone market representation."""
     message:
         "Transforming generators for the bidding-zone market model"
 
