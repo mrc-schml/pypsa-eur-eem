@@ -42,6 +42,9 @@ from generator_resolution.supplements import apply_powerplant_supplements
 
 logger = logging.getLogger(__name__)
 
+# Keep PyPSA's current object dtype for strings and silence the pandas 3 notice.
+pypsa.options.api.legacy_string_dtype = True
+
 GENERATOR_ATTRIBUTES = {
     "bus",
     "carrier",
