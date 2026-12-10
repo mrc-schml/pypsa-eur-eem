@@ -3442,6 +3442,12 @@
                   "default": false,
                   "description": "Preserve the configured carriers in all bidding zones and ignore bidding_zones.",
                   "type": "boolean"
+                },
+                "min_capacity_mw": {
+                  "default": 0.0,
+                  "description": "Plants below this capacity are merged into one residual generator per zone and carrier. 0 keeps every plant individual.",
+                  "minimum": 0.0,
+                  "type": "number"
                 }
               },
               "description": "Configuration for preserving physical generators."
@@ -8945,6 +8951,12 @@
               "default": false,
               "description": "Preserve the configured carriers in all bidding zones and ignore bidding_zones.",
               "type": "boolean"
+            },
+            "min_capacity_mw": {
+              "default": 0.0,
+              "description": "Plants below this capacity are merged into one residual generator per zone and carrier. 0 keeps every plant individual.",
+              "minimum": 0.0,
+              "type": "number"
             }
           },
           "description": "Configuration for preserving physical generators."
@@ -9241,6 +9253,12 @@
           "default": false,
           "description": "Preserve the configured carriers in all bidding zones and ignore bidding_zones.",
           "type": "boolean"
+        },
+        "min_capacity_mw": {
+          "default": 0.0,
+          "description": "Plants below this capacity are merged into one residual generator per zone and carrier. 0 keeps every plant individual.",
+          "minimum": 0.0,
+          "type": "number"
         }
       }
     },
@@ -13845,6 +13863,12 @@
                   "default": false,
                   "description": "Preserve the configured carriers in all bidding zones and ignore bidding_zones.",
                   "type": "boolean"
+                },
+                "min_capacity_mw": {
+                  "default": 0.0,
+                  "description": "Plants below this capacity are merged into one residual generator per zone and carrier. 0 keeps every plant individual.",
+                  "minimum": 0.0,
+                  "type": "number"
                 }
               },
               "description": "Configuration for preserving physical generators."

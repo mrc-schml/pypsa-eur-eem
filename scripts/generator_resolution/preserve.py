@@ -112,6 +112,51 @@ def _plant_build_year_and_lifetime(
     return build_year, float(lifetime)
 
 
+def _plant_count(plant: pd.Series) -> int:
+    count = plant.get("merged_plant_count", pd.NA)
+    return 1 if pd.isna(count) else int(count)
+
+
+def _merge_small_plants(plants: pd.DataFrame, min_capacity_mw: float) -> pd.DataFrame:
+    """Replace plants below the capacity threshold by one residual plant."""
+    if min_capacity_mw <= 0.0:
+        return plants
+
+    capacity = pd.to_numeric(plants["capacity_mw"], errors="coerce")
+    small = capacity.notna() & (capacity > 0.0) & (capacity < min_capacity_mw)
+    if not small.any():
+        return plants
+
+    small_plants = plants.loc[small]
+    weights = capacity.loc[small]
+    residual: dict[str, Any] = dict.fromkeys(plants.columns, pd.NA)
+    for column in ("marginal_cost", "efficiency", "p_min_pu", "p_max_pu"):
+        if column not in plants:
+            continue
+        values = pd.to_numeric(small_plants[column], errors="coerce")
+        valid = values.notna()
+        if valid.any():
+            residual[column] = float(
+                np.average(values.loc[valid], weights=weights.loc[valid])
+            )
+    residual.update(
+        {
+            "plant_id": RESIDUAL_PLANT_ID,
+            "name": f"residual of {len(small_plants)} plants below {min_capacity_mw:g} MW",
+            "bidding_zone": small_plants["bidding_zone"].iloc[0],
+            "carrier": small_plants["carrier"].iloc[0],
+            "capacity_mw": float(weights.sum()),
+            "merged_plant_count": len(small_plants),
+        }
+    )
+    if "source" in plants:
+        residual["source"] = "merged_small_plants"
+    return pd.concat(
+        [plants.loc[~small], pd.DataFrame([residual], columns=plants.columns)],
+        ignore_index=True,
+    )
+
+
 def _weighted_value(
     generators: pd.DataFrame,
     column: str,
@@ -302,9 +347,13 @@ def build_individual_generators(
     *,
     bidding_zone: str,
     carrier: str,
+    min_capacity_mw: float = 0.0,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
     Build one fixed-capacity generator and common/explicit profile per plant.
+
+    Plants below ``min_capacity_mw`` are merged into a single residual
+    generator that keeps their total capacity.
 
     Marginal cost and efficiency are taken from the plant supplement when
     present, otherwise from the composed zone/carrier fleet. Dynamic marginal
@@ -357,6 +406,7 @@ def build_individual_generators(
             f"{bidding_zone}/{carrier}."
         )
         raise ValueError(msg)
+    plants = _merge_small_plants(plants, min_capacity_mw)
     if source_availability.index.empty:
         msg = "Individual generator preservation requires network snapshots."
         raise ValueError(msg)
@@ -591,8 +641,10 @@ def build_individual_generators(
             "p_min_pu": p_min_pu,
             "p_max_pu": static_p_max_pu,
             "committable": False,
-            "market_model_kind": "individual",
-            "source_generator_count": 1,
+            "market_model_kind": (
+                "individual_residual" if plant_id == RESIDUAL_PLANT_ID else "individual"
+            ),
+            "source_generator_count": _plant_count(plant),
             "source_capacity": capacity,
             "availability_source": availability_source,
         }
@@ -642,3 +694,4 @@ def build_individual_generators(
 
 
 INDIVIDUAL_MODE_LABEL = "individual"
+RESIDUAL_PLANT_ID = "residual"

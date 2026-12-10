@@ -85,6 +85,11 @@ class _IndividualConfig(_MarketModelConfig):
         False,
         description="Preserve the configured carriers in all bidding zones and ignore bidding_zones.",
     )
+    min_capacity_mw: float = Field(
+        0.0,
+        ge=0.0,
+        description="Plants below this capacity are merged into one residual generator per zone and carrier. 0 keeps every plant individual.",
+    )
 
 
 class _PowerplantSupplementConfig(_MarketModelConfig):

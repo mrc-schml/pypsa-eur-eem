@@ -89,6 +89,7 @@ The default mode can be `aggregate` or `segment`; individual preservation is sel
 | `individual.carriers` | PyPSA carriers to preserve as individual plants. |
 | `individual.bidding_zones` | Bidding zones where individual plants are preserved. |
 | `individual.all_bidding_zones` | Preserves the configured carriers in every available bidding zone. |
+| `individual.min_capacity_mw` | Plants below this capacity (MW) are merged into one `{zone}::{carrier}::individual::residual` generator (`market_model_kind=individual_residual`) with their total capacity and capacity-weighted cost and efficiency. Default `0` keeps every plant individual. Use it to avoid thousands of micro-units. |
 | `powerplants.use_pypsa_eur_output` | Uses the native `build_powerplants` CSV; currently required for individual mode. |
 | `powerplants.bus_to_zone` | Explicit mapping from clustered/source buses to bidding-zone bus IDs. |
 | `powerplants.supplements` | Ordered source-plant update and append CSVs. |

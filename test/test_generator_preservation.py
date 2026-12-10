@@ -371,3 +371,34 @@ def test_preserved_pair_without_network_or_plants_is_skipped(
         bus_to_zone=bus_to_zone,
     )
     assert not preservation_network.generators["carrier"].eq("nuclear").any()
+
+
+def test_min_capacity_merges_small_plants_into_residual_generator(
+    preservation_network,
+    preservation_config,
+    native_powerplants,
+    bus_to_zone,
+):
+    """Plants below the threshold become one residual generator."""
+    preservation_config["generator_resolution"]["individual"]["min_capacity_mw"] = 500.0
+
+    transform_generators(
+        preservation_network,
+        preservation_config,
+        pd.DataFrame(),
+        native_powerplants=native_powerplants,
+        bus_to_zone=bus_to_zone,
+    )
+
+    generators = preservation_network.generators
+    de_ccgt = generators.loc[
+        generators["bidding_zone"].eq("DE-LU") & generators["carrier"].eq("CCGT")
+    ]
+    residual = de_ccgt.loc[de_ccgt["market_model_kind"].eq("individual_residual")]
+    individual = de_ccgt.loc[de_ccgt["market_model_kind"].eq("individual")]
+
+    assert len(residual) == 1
+    assert residual["p_nom"].iloc[0] == pytest.approx(400.0)
+    assert residual["source_generator_count"].iloc[0] == 1
+    assert individual["p_nom"].tolist() == [600.0]
+    assert de_ccgt["p_nom"].sum() == pytest.approx(1000.0)

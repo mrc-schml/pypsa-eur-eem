@@ -722,6 +722,7 @@ market_model:
       carriers: []
       bidding_zones: []
       all_bidding_zones: false
+      min_capacity_mw: 0.0
     powerplants:
       use_pypsa_eur_output: true
       bus_to_zone: data/market_model/bus_to_bidding_zone.csv

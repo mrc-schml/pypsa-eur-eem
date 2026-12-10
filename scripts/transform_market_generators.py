@@ -549,6 +549,7 @@ def transform_generators(
                 source_marginal_cost=group_marginal_cost,
                 bidding_zone=bidding_zone,
                 carrier=carrier,
+                min_capacity_mw=float(individual_config.get("min_capacity_mw", 0.0)),
             )
 
         elif mode == SEGMENT_MODE:
