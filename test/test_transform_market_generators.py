@@ -171,8 +171,11 @@ def test_expected_transformation(
 
     expected = pd.read_csv(
         TEST_DATA / "expected_transformation.csv",
-        index_col="name",
     )
+    expected = expected.loc[expected["scenario"].eq("segmentation")].drop(
+        columns="scenario",
+    )
+    expected = expected.set_index("name")
 
     actual = n.generators.loc[expected.index]
 
@@ -539,9 +542,43 @@ def test_individual_generator_preservation_with_append(
         restored.generators["market_model_kind"].eq("individual")
     ]
     assert set(restored_individual["plant_id"]) == expected_ids
+    attributes = [
+        "p_nom",
+        "build_year",
+        "lifetime",
+        "marginal_cost",
+        "efficiency",
+        "plant_id",
+    ]
+    pd.testing.assert_frame_equal(
+        restored_individual[attributes].sort_index(),
+        individual[attributes].sort_index(),
+        check_dtype=False,
+        check_index_type=False,
+    )
     np.testing.assert_allclose(
         restored.generators_t.marginal_cost.loc[:, individual_names].to_numpy(),
         network.generators_t.marginal_cost.loc[:, individual_names].to_numpy(),
+    )
+    restored_availability = (
+        get_generator_availability(
+            restored,
+            individual_names,
+        )
+        .mul(restored_individual["p_nom"], axis="columns")
+        .sum(axis="columns")
+    )
+    current_availability = (
+        get_generator_availability(
+            network,
+            individual_names,
+        )
+        .mul(individual["p_nom"], axis="columns")
+        .sum(axis="columns")
+    )
+    np.testing.assert_allclose(
+        restored_availability.to_numpy(),
+        current_availability.to_numpy(),
     )
 
 

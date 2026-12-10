@@ -1,0 +1,17 @@
+market_model:
+  generator_resolution:
+    enabled: true
+    individual:
+      enabled: true
+      carriers:
+        - CCGT
+      bidding_zones:
+        - DE-LU
+      all_bidding_zones: false
+    powerplants:
+      use_pypsa_eur_output: true
+      bus_to_zone: test/test_data/market_model/bus_to_bidding_zone.csv
+      supplements:
+        - path: test/test_data/market_model/powerplant_append.csv
+          mode: append
+          match_on: plant_id
