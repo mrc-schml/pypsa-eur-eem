@@ -14,12 +14,12 @@ import pytest
 
 sys.path.append("./scripts")
 
+from generator_resolution.powerplants import normalize_native_powerplants
 from generator_resolution.segment import load_segment_definitions
 from transform_market_generators import (
     get_generator_availability,
     transform_generators,
 )
-
 
 TEST_DATA = Path(__file__).parent / "test_data" / "market_model"
 
@@ -50,9 +50,7 @@ def market_config():
 @pytest.fixture
 def segment_definitions():
     """Load valid segment definitions."""
-    return load_segment_definitions(
-        TEST_DATA / "generator_segments_valid.csv"
-    )
+    return load_segment_definitions(TEST_DATA / "generator_segments_valid.csv")
 
 
 @pytest.fixture
@@ -188,9 +186,7 @@ def test_expected_transformation(
 
     for column in ["carrier", "bus"]:
         expected_values = (
-            expected["bidding_zone"]
-            if column == "bus"
-            else expected[column]
+            expected["bidding_zone"] if column == "bus" else expected[column]
         )
 
         pd.testing.assert_series_equal(
@@ -209,13 +205,7 @@ def test_installed_capacity_conservation(
     """Verify installed capacity before and after transformation."""
     n = market_network
 
-    before = (
-        n.generators.groupby(
-            ["bus", "carrier"]
-        )["p_nom"]
-        .sum()
-        .sort_index()
-    )
+    before = n.generators.groupby(["bus", "carrier"])["p_nom"].sum().sort_index()
 
     transform_generators(
         network=n,
@@ -223,13 +213,7 @@ def test_installed_capacity_conservation(
         segment_definitions=segment_definitions,
     )
 
-    after = (
-        n.generators.groupby(
-            ["bus", "carrier"]
-        )["p_nom"]
-        .sum()
-        .sort_index()
-    )
+    after = n.generators.groupby(["bus", "carrier"])["p_nom"].sum().sort_index()
 
     pd.testing.assert_series_equal(
         before,
@@ -258,9 +242,7 @@ def test_hourly_available_capacity_conservation(
     )
 
     solar_segments = n.generators.index[
-        n.generators.index.str.startswith(
-            "DE-LU::solar::segment::"
-        )
+        n.generators.index.str.startswith("DE-LU::solar::segment::")
     ]
 
     after = (
@@ -292,9 +274,7 @@ def test_unconfigured_generator_unchanged(
     n = market_network
 
     original = n.generators.loc["DE_OCGT_1"].copy()
-    original_availability = (
-        n.generators_t.p_max_pu["DE_OCGT_1"].copy()
-    )
+    original_availability = n.generators_t.p_max_pu["DE_OCGT_1"].copy()
 
     transform_generators(
         network=n,
@@ -391,9 +371,7 @@ def test_netcdf_roundtrip(
 
     restored = pypsa.Network(output)
 
-    assert set(restored.generators.index) == set(
-        n.generators.index
-    )
+    assert set(restored.generators.index) == set(n.generators.index)
 
     pd.testing.assert_series_equal(
         restored.generators["p_nom"].sort_index(),
@@ -426,3 +404,299 @@ def test_netcdf_roundtrip(
         check_index_type=False,
         check_freq=False,
     )
+
+
+def test_individual_generator_preservation_with_append(
+    market_network,
+    market_config,
+    tmp_path,
+):
+    """Preserve native plant IDs and report explicitly appended capacity."""
+    network = market_network
+    network.add("Carrier", "CCGT")
+    network.add(
+        "Generator",
+        "DE_CCGT",
+        bus="DE-LU",
+        carrier="CCGT",
+        p_nom=1000.0,
+        p_nom_extendable=False,
+        marginal_cost=75.0,
+        efficiency=0.6,
+    )
+    network.generators_t.p_max_pu["DE_CCGT"] = [0.25, 0.5, 0.75]
+    network.generators_t.marginal_cost["DE_CCGT"] = [70.0, 80.0, 90.0]
+    original_availability = (
+        get_generator_availability(network, pd.Index(["DE_CCGT"]))["DE_CCGT"] * 1000.0
+    )
+    original_marginal_cost = network.generators_t.marginal_cost["DE_CCGT"].copy()
+
+    market_config["generator_resolution"]["segment"]["enabled"] = False
+    market_config["generator_resolution"]["segment"]["carriers"] = []
+    market_config["generator_resolution"]["individual"] = {
+        "enabled": True,
+        "carriers": ["CCGT"],
+        "bidding_zones": ["DE-LU"],
+        "all_bidding_zones": False,
+    }
+
+    native_path = TEST_DATA / "native_powerplants.csv"
+    native = normalize_native_powerplants(
+        pd.read_csv(native_path, index_col=0, dtype={"bus": "string"}),
+        source_path=native_path,
+    )
+    bus_to_zone = pd.DataFrame({"bus": ["cluster-DE"], "bidding_zone": ["DE-LU"]})
+    busmap = pd.Series({"DE0 0": "cluster-DE"})
+    supplement_path = TEST_DATA / "powerplant_append.csv"
+    update_path = tmp_path / "capacity_update.csv"
+    first_native_id = native.loc[native["carrier"].eq("CCGT"), "plant_id"].iloc[0]
+    pd.DataFrame([{"plant_id": first_native_id, "capacity_mw": 450.0}]).to_csv(
+        update_path,
+        index=False,
+    )
+
+    audit, reconciliation = transform_generators(
+        network=network,
+        market_model_config=market_config,
+        segment_definitions=pd.DataFrame(),
+        native_powerplants=native,
+        bus_to_zone=bus_to_zone,
+        busmap=busmap,
+        powerplant_supplements=[
+            {
+                "path": str(update_path),
+                "mode": "update",
+                "match_on": "plant_id",
+            },
+            {
+                "path": str(supplement_path),
+                "mode": "append",
+                "match_on": "plant_id",
+            },
+        ],
+    )
+
+    expected_ids = set(native.loc[native["carrier"].eq("CCGT"), "plant_id"])
+    expected_ids.add("plant-new")
+    individual = network.generators.loc[
+        network.generators["market_model_kind"].eq("individual")
+    ]
+
+    assert set(individual["plant_id"]) == expected_ids
+    assert individual["bus"].eq("DE-LU").all()
+    assert individual["p_nom"].sum() == pytest.approx(1300.0)
+    assert individual["marginal_cost"].notna().all()
+    native_generator_names = individual.index[
+        individual["plant_source"].eq("pypsa_eur")
+    ]
+    native_individual = individual.loc[native_generator_names].set_index("plant_name")
+    assert native_individual.loc["Example CCGT A", "build_year"] == 2001
+    assert native_individual.loc["Example CCGT B", "build_year"] == 2005
+    expected_dynamic_cost = pd.DataFrame(
+        dict.fromkeys(native_generator_names, original_marginal_cost),
+        index=original_marginal_cost.index,
+    )
+    pd.testing.assert_frame_equal(
+        network.generators_t.marginal_cost.loc[:, native_generator_names],
+        expected_dynamic_cost,
+        check_names=False,
+    )
+    appended_name = individual.index[individual["plant_id"].eq("plant-new")][0]
+    np.testing.assert_allclose(
+        network.generators_t.marginal_cost[appended_name].to_numpy(),
+        82.0,
+    )
+    assert "DE_CCGT" not in network.generators.index
+
+    individual_names = individual.index
+    current_availability = (
+        get_generator_availability(
+            network,
+            individual_names,
+        )
+        .mul(individual["p_nom"], axis="columns")
+        .sum(axis="columns")
+    )
+    np.testing.assert_allclose(
+        current_availability.to_numpy(),
+        original_availability.to_numpy() * 1.3,
+    )
+
+    capacity_row = reconciliation.loc[
+        reconciliation["bidding_zone"].eq("DE-LU")
+        & reconciliation["carrier"].eq("CCGT")
+    ].iloc[0]
+    assert capacity_row["difference_mw"] == pytest.approx(300.0)
+    assert capacity_row["appended_mw"] == pytest.approx(250.0)
+    assert capacity_row["supplement_adjustment"]
+    assert (audit["action"] == "update").any()
+    assert (audit["action"] == "append").any()
+
+    output = tmp_path / "market_generators_individual.nc"
+    network.export_to_netcdf(output)
+    restored = pypsa.Network(output)
+    restored_individual = restored.generators.loc[
+        restored.generators["market_model_kind"].eq("individual")
+    ]
+    assert set(restored_individual["plant_id"]) == expected_ids
+    np.testing.assert_allclose(
+        restored.generators_t.marginal_cost.loc[:, individual_names].to_numpy(),
+        network.generators_t.marginal_cost.loc[:, individual_names].to_numpy(),
+    )
+
+
+def test_individual_generator_capacity_mismatch_does_not_mutate_network(
+    market_network,
+    market_config,
+):
+    """Reject unexplained native/composed capacity mismatches before mutation."""
+    network = market_network
+    network.add("Carrier", "CCGT")
+    network.add(
+        "Generator",
+        "DE_CCGT",
+        bus="DE-LU",
+        carrier="CCGT",
+        p_nom=900.0,
+        p_nom_extendable=False,
+        marginal_cost=75.0,
+        efficiency=0.6,
+    )
+    market_config["generator_resolution"]["segment"]["enabled"] = False
+    market_config["generator_resolution"]["segment"]["carriers"] = []
+    market_config["generator_resolution"]["individual"] = {
+        "enabled": True,
+        "carriers": ["CCGT"],
+        "bidding_zones": ["DE-LU"],
+        "all_bidding_zones": False,
+    }
+
+    native_path = TEST_DATA / "native_powerplants.csv"
+    native = normalize_native_powerplants(
+        pd.read_csv(native_path, index_col=0, dtype={"bus": "string"}),
+        source_path=native_path,
+    )
+    bus_to_zone = pd.DataFrame({"bus": ["cluster-DE"], "bidding_zone": ["DE-LU"]})
+    busmap = pd.Series({"DE0 0": "cluster-DE"})
+    original_generators = network.generators.copy()
+
+    with pytest.raises(ValueError, match="does not reconcile"):
+        transform_generators(
+            network=network,
+            market_model_config=market_config,
+            segment_definitions=pd.DataFrame(),
+            native_powerplants=native,
+            bus_to_zone=bus_to_zone,
+            busmap=busmap,
+        )
+
+    pd.testing.assert_frame_equal(network.generators, original_generators)
+
+
+def test_individual_generator_requires_non_default_marginal_cost(
+    market_network,
+    market_config,
+):
+    """Reject missing economics instead of assigning a zero-cost fallback."""
+    network = market_network
+    network.add("Carrier", "CCGT")
+    network.add(
+        "Generator",
+        "DE_CCGT",
+        bus="DE-LU",
+        carrier="CCGT",
+        p_nom=1000.0,
+        p_nom_extendable=False,
+        marginal_cost=75.0,
+        efficiency=0.6,
+    )
+    network.generators.loc["DE_CCGT", "marginal_cost"] = np.nan
+    market_config["generator_resolution"]["segment"]["enabled"] = False
+    market_config["generator_resolution"]["segment"]["carriers"] = []
+    market_config["generator_resolution"]["individual"] = {
+        "enabled": True,
+        "carriers": ["CCGT"],
+        "bidding_zones": ["DE-LU"],
+        "all_bidding_zones": False,
+    }
+
+    native_path = TEST_DATA / "native_powerplants.csv"
+    native = normalize_native_powerplants(
+        pd.read_csv(native_path, index_col=0, dtype={"bus": "string"}),
+        source_path=native_path,
+    )
+    bus_to_zone = pd.DataFrame({"bus": ["cluster-DE"], "bidding_zone": ["DE-LU"]})
+    busmap = pd.Series({"DE0 0": "cluster-DE"})
+
+    with pytest.raises(ValueError, match="no marginal_cost"):
+        transform_generators(
+            network=network,
+            market_model_config=market_config,
+            segment_definitions=pd.DataFrame(),
+            native_powerplants=native,
+            bus_to_zone=bus_to_zone,
+            busmap=busmap,
+        )
+
+
+def test_individual_append_can_create_a_new_zone_carrier_pair(
+    market_network,
+    market_config,
+    tmp_path,
+):
+    """Allow a fully specified appended unit when no composed fleet exists."""
+    market_config["generator_resolution"]["segment"]["enabled"] = False
+    market_config["generator_resolution"]["segment"]["carriers"] = []
+    market_config["generator_resolution"]["individual"] = {
+        "enabled": True,
+        "carriers": ["CCGT"],
+        "bidding_zones": ["DE-LU"],
+        "all_bidding_zones": False,
+    }
+
+    native_path = TEST_DATA / "native_powerplants.csv"
+    native = normalize_native_powerplants(
+        pd.read_csv(native_path, index_col=0, dtype={"bus": "string"}),
+        source_path=native_path,
+    ).iloc[:0]
+    supplement_path = tmp_path / "new_plant.csv"
+    pd.DataFrame(
+        [
+            {
+                "plant_id": "new-ccgt",
+                "name": "New CCGT",
+                "bidding_zone": "DE-LU",
+                "carrier": "CCGT",
+                "capacity_mw": 250.0,
+                "efficiency": 0.6,
+                "marginal_cost": 82.0,
+                "p_max_pu": 0.7,
+            }
+        ]
+    ).to_csv(supplement_path, index=False)
+
+    audit, reconciliation = transform_generators(
+        network=market_network,
+        market_model_config=market_config,
+        segment_definitions=pd.DataFrame(),
+        native_powerplants=native,
+        bus_to_zone=pd.DataFrame(columns=["bus", "bidding_zone"]),
+        powerplant_supplements=[
+            {
+                "path": str(supplement_path),
+                "mode": "append",
+                "match_on": "plant_id",
+            }
+        ],
+    )
+
+    name = "DE-LU::CCGT::individual::new-ccgt"
+    assert name in market_network.generators.index
+    assert market_network.generators.at[name, "marginal_cost"] == pytest.approx(82.0)
+    row = reconciliation.loc[
+        reconciliation["bidding_zone"].eq("DE-LU")
+        & reconciliation["carrier"].eq("CCGT")
+    ].iloc[0]
+    assert row["before_mw"] == pytest.approx(0.0)
+    assert row["after_mw"] == pytest.approx(250.0)
+    assert (audit["action"] == "append").any()

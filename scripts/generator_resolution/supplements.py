@@ -26,6 +26,10 @@ _PROVENANCE_COLUMNS = {"source", "source_path", "source_row"}
 _AUDIT_COLUMNS = [
     "action",
     "plant_id",
+    "plant_name",
+    "bidding_zone",
+    "carrier",
+    "capacity_mw",
     "match_on",
     "match_value",
     "supplement_path",
@@ -126,6 +130,10 @@ def _audit_record(
     return {
         "action": action,
         "plant_id": plant.get("plant_id", pd.NA),
+        "plant_name": plant.get("name", pd.NA),
+        "bidding_zone": plant.get("bidding_zone", pd.NA),
+        "carrier": plant.get("carrier", pd.NA),
+        "capacity_mw": plant.get("capacity_mw", pd.NA),
         "match_on": match_on,
         "match_value": match_value,
         "supplement_path": supplement_path,

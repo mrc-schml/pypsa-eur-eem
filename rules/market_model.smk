@@ -31,11 +31,52 @@ def segment_definition_input(wildcards):
     return segment["definitions"]["path"]
 
 
+def individual_powerplant_inputs(wildcards):
+    """Return native plant and mapping inputs only when preservation is enabled."""
+    market_config = get_config(wildcards).get("market_model", {})
+    resolution = market_config.get("generator_resolution", {})
+    individual = resolution.get("individual", {})
+    if not resolution.get("enabled", False) or not individual.get("enabled", False):
+        return {
+            "native_powerplants": [],
+            "bus_to_zone": [],
+            "busmap": [],
+            "supplements": [],
+        }
+
+    powerplants = resolution.get("powerplants", {})
+    if not individual.get("carriers"):
+        raise ValueError(
+            "Individual generator preservation is enabled but has no carriers."
+        )
+    if not powerplants.get("use_pypsa_eur_output", True):
+        raise ValueError(
+            "Individual generator preservation currently requires "
+            "powerplants.use_pypsa_eur_output=true."
+        )
+
+    native_powerplants = resources("powerplants.csv")
+    supplements = [
+        supplement["path"]
+        for supplement in powerplants.get("supplements", [])
+    ]
+    return {
+        "native_powerplants": native_powerplants,
+        "bus_to_zone": powerplants.get(
+            "bus_to_zone",
+            "data/market_model/bus_to_bidding_zone.csv",
+        ),
+        "busmap": resources("busmap.csv"),
+        "supplements": supplements,
+    }
+
+
 rule transform_market_generators:
     message:
         "Transforming generators for the bidding-zone market model"
 
     input:
+        unpack(individual_powerplant_inputs),
         network=resources(
             "networks/composed_{horizon}.nc"
         ),
