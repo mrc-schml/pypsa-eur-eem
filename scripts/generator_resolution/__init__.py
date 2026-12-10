@@ -15,11 +15,16 @@ from generator_resolution.common import (
     validate_available_capacity_conservation,
     validate_capacity_conservation,
 )
+from generator_resolution.plant_ids import generate_plant_ids
 from generator_resolution.policy import (
     AGGREGATE_MODE,
     SEGMENT_MODE,
     build_resolution_policy,
     resolve_generator_mode,
+)
+from generator_resolution.powerplants import (
+    load_native_powerplants,
+    normalize_native_powerplants,
 )
 from generator_resolution.segment import (
     ABSOLUTE_COST_MODE,
@@ -30,6 +35,7 @@ from generator_resolution.segment import (
     load_segment_definitions,
     validate_segment_definitions,
 )
+from generator_resolution.supplements import apply_powerplant_supplements
 
 __all__ = [
     "ABSOLUTE_COST_MODE",
@@ -43,9 +49,13 @@ __all__ = [
     "build_segment_availability_profiles",
     "build_segment_generators",
     "capacity_weighted_average",
+    "apply_powerplant_supplements",
+    "generate_plant_ids",
     "get_segment_definitions",
+    "load_native_powerplants",
     "load_segment_definitions",
     "make_generator_name",
+    "normalize_native_powerplants",
     "resolve_generator_mode",
     "validate_available_capacity_conservation",
     "validate_capacity_conservation",
