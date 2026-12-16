@@ -1,0 +1,5 @@
+from_zone,to_zone,capacity_mw,efficiency
+DE-LU,FR,3000,1.0
+FR,DE-LU,2800,1.0
+DE-LU,NL,4000,0.98
+NL,DE-LU,3500,1.0
