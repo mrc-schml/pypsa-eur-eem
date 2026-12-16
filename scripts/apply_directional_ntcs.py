@@ -4,8 +4,6 @@
 
 """Snakemake entry point for the directional NTC transformation."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import pypsa
