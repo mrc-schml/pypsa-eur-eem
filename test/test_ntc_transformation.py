@@ -219,7 +219,18 @@ def test_directional_link_attributes_survive_netcdf_roundtrip(
     assert link["efficiency"] == pytest.approx(0.9)
 
 
-def test_directional_dispatch_observes_capacity_sign_and_efficiency():
+@pytest.mark.parametrize(
+    ("from_zone", "to_zone", "capacity_mw"),
+    [
+        ("A", "B", 50),
+        ("B", "A", 30),
+    ],
+)
+def test_directional_dispatch_observes_capacity_sign_and_efficiency(
+    from_zone,
+    to_zone,
+    capacity_mw,
+):
     n = pypsa.Network()
     n.set_snapshots(pd.date_range("2023-01-01", periods=1, freq="h"))
     n.add("Carrier", "AC")
@@ -228,7 +239,7 @@ def test_directional_dispatch_observes_capacity_sign_and_efficiency():
     n.add(
         "Generator",
         "cheap",
-        bus="A",
+        bus=from_zone,
         carrier="AC",
         p_nom=100,
         marginal_cost=10,
@@ -236,17 +247,17 @@ def test_directional_dispatch_observes_capacity_sign_and_efficiency():
     n.add(
         "Generator",
         "expensive",
-        bus="B",
+        bus=to_zone,
         carrier="AC",
         p_nom=100,
         marginal_cost=100,
     )
-    n.add("Load", "demand", bus="B", p_set=100)
+    n.add("Load", "demand", bus=to_zone, p_set=100)
     definitions = pd.DataFrame(
         {
-            "from_zone": ["A"],
-            "to_zone": ["B"],
-            "capacity_mw": [50],
+            "from_zone": [from_zone],
+            "to_zone": [to_zone],
+            "capacity_mw": [capacity_mw],
             "efficiency": [0.9],
         }
     )
@@ -264,8 +275,13 @@ def test_directional_dispatch_observes_capacity_sign_and_efficiency():
 
     assert status == "ok"
     assert termination == "optimal"
-    assert result.network.links_t.p0.at[n.snapshots[0], "NTC::A->B"] == pytest.approx(50)
-    assert result.network.links_t.p1.at[n.snapshots[0], "NTC::A->B"] == pytest.approx(-45)
+    link_name = f"NTC::{from_zone}->{to_zone}"
+    assert result.network.links_t.p0.at[n.snapshots[0], link_name] == pytest.approx(
+        capacity_mw
+    )
+    assert result.network.links_t.p1.at[n.snapshots[0], link_name] == pytest.approx(
+        -capacity_mw * 0.9
+    )
     assert result.network.generators_t.p.at[n.snapshots[0], "expensive"] == pytest.approx(
-        55
+        100 - capacity_mw * 0.9
     )
