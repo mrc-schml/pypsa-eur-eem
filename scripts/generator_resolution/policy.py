@@ -11,8 +11,14 @@ from typing import Any
 
 AGGREGATE_MODE = "aggregate"
 SEGMENT_MODE = "segment"
+INDIVIDUAL_MODE = "individual"
 
 SUPPORTED_MODES = {
+    AGGREGATE_MODE,
+    SEGMENT_MODE,
+    INDIVIDUAL_MODE,
+}
+SUPPORTED_DEFAULT_MODES = {
     AGGREGATE_MODE,
     SEGMENT_MODE,
 }
@@ -34,11 +40,11 @@ def _get_resolution_config(
     resolution = market_model_config.get("generator_resolution", {})
 
     default_mode = resolution.get("default_mode", AGGREGATE_MODE)
-    if default_mode not in SUPPORTED_MODES:
+    if default_mode not in SUPPORTED_DEFAULT_MODES:
         msg = (
             f"Unsupported default generator-resolution mode "
             f"{default_mode!r}. Supported modes: "
-            f"{sorted(SUPPORTED_MODES)}."
+            f"{sorted(SUPPORTED_DEFAULT_MODES)}."
         )
         raise ValueError(msg)
 
@@ -77,6 +83,38 @@ def get_segmentation_zones(
     return configured
 
 
+def get_individual_zones(
+    market_model_config: dict[str, Any],
+    available_zones: Iterable[str],
+) -> set[str]:
+    """Return zones in which individual generators are requested."""
+    resolution = _get_resolution_config(market_model_config)
+
+    if not resolution.get("enabled", False):
+        return set()
+
+    individual = resolution.get("individual", {})
+    if not individual.get("enabled", False):
+        return set()
+
+    available = _as_string_set(available_zones)
+
+    if individual.get("all_bidding_zones", False):
+        return available
+
+    configured = _as_string_set(individual.get("bidding_zones", []))
+    missing = configured - available
+
+    if missing:
+        msg = (
+            "Individual generator preservation references bidding zones "
+            f"that are not available in the input data: {sorted(missing)}."
+        )
+        raise ValueError(msg)
+
+    return configured
+
+
 def resolve_generator_mode(
     bidding_zone: str,
     carrier: str,
@@ -91,19 +129,43 @@ def resolve_generator_mode(
         return default_mode
 
     segment = resolution.get("segment", {})
-    if not segment.get("enabled", False):
-        return default_mode
-
-    segment_carriers = _as_string_set(segment.get("carriers", []))
-    if carrier not in segment_carriers:
-        return default_mode
-
+    individual = resolution.get("individual", {})
+    segment_carriers = (
+        _as_string_set(segment.get("carriers", []))
+        if segment.get("enabled", False)
+        else set()
+    )
+    individual_carriers = (
+        _as_string_set(individual.get("carriers", []))
+        if individual.get("enabled", False)
+        else set()
+    )
     segment_zones = get_segmentation_zones(
         market_model_config=market_model_config,
         available_zones=available_zones,
     )
+    individual_zones = get_individual_zones(
+        market_model_config=market_model_config,
+        available_zones=available_zones,
+    )
 
-    if bidding_zone in segment_zones:
+    segment_selected = carrier in segment_carriers and bidding_zone in segment_zones
+    individual_selected = (
+        carrier in individual_carriers and bidding_zone in individual_zones
+    )
+
+    if segment_selected and individual_selected:
+        msg = (
+            "Generator-resolution policies conflict for "
+            f"{bidding_zone}/{carrier}: both segment and individual are "
+            "explicitly selected."
+        )
+        raise ValueError(msg)
+
+    if individual_selected:
+        return INDIVIDUAL_MODE
+
+    if segment_selected:
         return SEGMENT_MODE
 
     return default_mode

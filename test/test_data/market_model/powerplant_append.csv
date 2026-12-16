@@ -1,0 +1,2 @@
+plant_id,name,bidding_zone,carrier,capacity_mw,efficiency,marginal_cost
+plant-new,Supplemental CCGT,DE-LU,CCGT,250,0.60,82.0

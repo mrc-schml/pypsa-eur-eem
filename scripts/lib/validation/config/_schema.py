@@ -26,6 +26,7 @@ from scripts.lib.validation.config.industry import IndustryConfig
 from scripts.lib.validation.config.lines import LinesConfig
 from scripts.lib.validation.config.links import LinksConfig
 from scripts.lib.validation.config.load import LoadConfig
+from scripts.lib.validation.config.market_model import MarketModelConfig
 from scripts.lib.validation.config.overpass_api import OverpassApiConfig
 from scripts.lib.validation.config.plotting import PlottingConfig
 from scripts.lib.validation.config.renewable import RenewableConfig
@@ -194,6 +195,10 @@ class ConfigSchema(BaseModel):
     existing_capacities: ExistingCapacitiesConfig = Field(
         default_factory=ExistingCapacitiesConfig,
         description="Existing capacities grouping configuration.",
+    )
+    market_model: MarketModelConfig = Field(
+        default_factory=MarketModelConfig,
+        description="Configuration for custom bidding-zone market-model extensions.",
     )
     sector: SectorConfig = Field(
         default_factory=SectorConfig,

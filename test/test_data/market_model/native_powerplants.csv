@@ -1,0 +1,5 @@
+,Name,Fueltype,Technology,Set,Country,Capacity,Efficiency,DateIn,DateOut,lat,lon,EIC,projectID,bus
+0,Example CCGT A,Natural Gas,CCGT,PP,DE,400,0.58,2001,,52.5,13.4,{'EIC-DE-A'},"{'GEM': {'BLOCK-A'}}",DE0 0
+1,Example CCGT B,Natural Gas,CCGT,PP,DE,600,0.62,2005,,52.6,13.5,{'EIC-DE-B'},"{'GEM': {'BLOCK-B'}}",DE0 0
+2,Hydrogen Storage Example,Hydrogen Storage,,Store,DE,,,,,52.7,13.6,set(),"{'GEM': {'H2-1'}}",DE0 0
+3,Unclassified Example,,,PP,DE,10,,2010,,52.8,13.7,set(),"{'GEM': {'UNKNOWN-3'}}",DE0 0

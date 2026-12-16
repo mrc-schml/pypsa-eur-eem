@@ -93,6 +93,9 @@ CLAUDE.local.md
 .envrc
 AGENTS.md
 
+# implementation guides for ai-assisted coding
+doc/market-model/implementation/
+
 # generated DAGs for docs
 doc/img/dag_*.svg
 doc/img/workflow.svg

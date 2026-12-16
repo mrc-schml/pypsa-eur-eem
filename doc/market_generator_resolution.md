@@ -4,12 +4,11 @@
 
 This extension introduces configurable generator resolution for bidding-zone electricity market simulations in PyPSA-Eur.
 
-The initial implementation supports two representation modes:
+The implementation supports three representation modes:
 
 - **Aggregate:** Represent a generation technology using one aggregated generator per bidding zone.
 - **Segment:** Represent a generation technology using multiple bidding segments with configurable capacity shares and offer prices.
-
-The framework is designed to support individual generator preservation in a future extension.
+- **Individual:** Represent selected conventional plants as separate fixed-capacity generators using stable source plant IDs.
 
 Generator transformations are implemented as a separate Snakemake workflow step. The standard PyPSA-Eur composed and solved networks remain unchanged.
 
@@ -49,32 +48,51 @@ market_model:
 
       definitions:
         path: data/market_model/generator_segments.csv
-
       cost_mode: absolute
+      validation:
+        share_tolerance: 1.0e-8
+        require_positive_shares: true
+        require_monotonic_prices: true
 
-    validation:
-      share_tolerance: 1.0e-8
-      require_positive_shares: true
-      require_monotonic_prices: true
+    individual:
+      enabled: false
+      carriers: []
+      bidding_zones: []
+      all_bidding_zones: false
+
+    powerplants:
+      use_pypsa_eur_output: true
+      bus_to_zone: data/market_model/bus_to_bidding_zone.csv
+      supplements: []
 ```
 
 The feature is disabled by default.
+
+The default mode can be `aggregate` or `segment`; individual preservation is selected explicitly through the `individual` policy.
 
 ### Configuration Parameters
 
 | Parameter | Description |
 |---|---|
 | `generator_resolution.enabled` | Enables the generator-resolution transformation. |
-| `generator_resolution.default_mode` | Default representation for configured carriers outside selected segmentation zones. Currently `aggregate`. |
+| `generator_resolution.default_mode` | Default representation for configured carriers outside zones explicitly selected for segmentation or individual preservation. Currently `aggregate`. |
 | `segment.enabled` | Enables generator segmentation. |
 | `segment.carriers` | List of PyPSA generator carriers to transform. |
 | `segment.bidding_zones` | Bidding zones in which segmentation is applied. |
 | `segment.all_bidding_zones` | Applies segmentation to all available bidding zones when enabled. |
 | `segment.definitions.path` | Path to the segment-definition CSV. |
 | `segment.cost_mode` | Determines how segment offer prices are interpreted. |
-| `validation.share_tolerance` | Numerical tolerance for capacity-share validation. |
-| `validation.require_positive_shares` | Requires strictly positive segment capacity shares. |
-| `validation.require_monotonic_prices` | Requires non-decreasing offer prices in CSV order. |
+| `segment.validation.share_tolerance` | Numerical tolerance for capacity-share validation. |
+| `segment.validation.require_positive_shares` | Requires strictly positive segment capacity shares. |
+| `segment.validation.require_monotonic_prices` | Requires non-decreasing offer prices in CSV order. |
+| `individual.enabled` | Enables individual physical-plant representation. |
+| `individual.carriers` | PyPSA carriers to preserve as individual plants. |
+| `individual.bidding_zones` | Bidding zones where individual plants are preserved. |
+| `individual.all_bidding_zones` | Preserves the configured carriers in every available bidding zone. |
+| `individual.min_capacity_mw` | Plants below this capacity (MW) are merged into one `{zone}::{carrier}::individual::residual` generator (`market_model_kind=individual_residual`) with their total capacity and capacity-weighted cost and efficiency. Default `0` keeps every plant individual. Use it to avoid thousands of micro-units. |
+| `powerplants.use_pypsa_eur_output` | Uses the native `build_powerplants` CSV; currently required for individual mode. |
+| `powerplants.bus_to_zone` | Explicit mapping from clustered/source buses to bidding-zone bus IDs. |
+| `powerplants.supplements` | Ordered source-plant update and append CSVs. |
 
 ## Example Configuration
 
@@ -103,10 +121,10 @@ market_model:
 
       cost_mode: absolute
 
-    validation:
-      share_tolerance: 1.0e-8
-      require_positive_shares: true
-      require_monotonic_prices: true
+      validation:
+        share_tolerance: 1.0e-8
+        require_positive_shares: true
+        require_monotonic_prices: true
 ```
 
 With this configuration:
@@ -116,7 +134,89 @@ With this configuration:
 - Both carriers are aggregated in other bidding zones.
 - Other generator carriers remain unchanged.
 
-The bidding-zone identifiers must match the corresponding electricity bus names in the input network.
+### Individual Plant Configuration
+
+The following configuration preserves CCGT plants as individual generators in `DE-LU` and aggregates that carrier elsewhere:
+
+```yaml
+market_model:
+  generator_resolution:
+    enabled: true
+    default_mode: aggregate
+    individual:
+      enabled: true
+      carriers: [CCGT]
+      bidding_zones: [DE-LU]
+      all_bidding_zones: false
+    powerplants:
+      use_pypsa_eur_output: true
+      bus_to_zone: data/market_model/bus_to_bidding_zone.csv
+      supplements: []
+```
+
+#### Native Plant Source and Stable IDs
+
+Individual mode reads the CSV produced by PyPSA-Eur's `build_powerplants` rule (`resources/powerplants.csv`). The adapter requires these source columns:
+
+| Source column | Normalized field | Use |
+|---|---|---|
+| `Name` | `name` | Plant-record name. |
+| `Fueltype` | `carrier` input | Used with `Technology` to map the source record to a PyPSA carrier. |
+| `Technology` | `technology` | Technology classification and carrier mapping. |
+| `Country` | `country` | Source identity and provenance; not used to infer a bidding zone. |
+| `Capacity` | `capacity_mw` | Installed capacity in MW. A selected plant must have positive capacity. |
+| `bus` | `bus` | Source/clustered network bus, mapped separately to a bidding zone. |
+
+Optional source fields include `Efficiency`, `DateIn`, `DateOut`, `EIC`, `projectID`, latitude/longitude, and an explicit `plant_id`. Efficiency and source dates are retained where available. Build year uses `build_year` when supplied, otherwise `DateIn`; if neither is available, it is set to zero. Lifetime uses `lifetime` when supplied, otherwise the difference between `DateOut` and `DateIn` when both exist. Incomplete dates produce an unbounded lifetime.
+
+The stable-ID hierarchy is:
+
+1. An explicit `plant_id`.
+2. `EIC`.
+3. `projectID` when there is no EIC.
+4. A SHA-256 fingerprint of country, name, fuel, technology, capacity, latitude, and longitude when neither identifier is available.
+
+Identifiers are canonicalized so collection ordering does not affect the result. Repeated EICs use distinct project IDs where possible, then distinct fingerprints. Repeated project IDs use distinct fingerprints. If rows remain indistinguishable, or an explicit ID is duplicated, normalization fails rather than assigning row-order-dependent IDs. Changes to fingerprint fields can change a fallback ID; prefer a source-provided ID when available.
+
+#### Unit and Block Ambiguity
+
+One source row becomes one fixed-capacity market generator. A row is a source-record identity, not proof that the record represents exactly one physical turbine or unit: a source may report a multi-unit plant or a capacity block as one row. This transformation does not split blocks into physical units, infer unit counts, or create unit-specific operating constraints. Stable IDs preserve source-record identity and do not resolve that source-data ambiguity.
+
+#### Bus-to-Zone Mapping
+
+The mapping file is a CSV with `bus` and `bidding_zone` columns. Each source bus may appear only once, and neither field may be empty. Map original buses or clustered buses to bidding-zone bus names in the composed network. When a source bus is not directly listed, the chained `resources/busmap.csv` can resolve it to a clustered bus before applying the explicit mapping. A source bus that is itself a network bidding-zone bus can also be used directly.
+
+An example mapping is provided at `data/market_model/bus_to_bidding_zone.csv.example`; copy or adapt it to the configured `bus_to_zone` path.
+
+Every selected plant must resolve to exactly one available bidding-zone bus. Conflicting routes and unavailable zones fail validation. The implementation never infers a zone from country. Appended rows specify `bidding_zone` directly; it must match an electricity bus in the network.
+
+#### Update and Append Supplements
+
+Supplements are listed under `powerplants.supplements` and applied in order. Each entry has a `path`, a `mode` (`update` or `append`), and an optional `match_on` column (defaults to `plant_id`).
+
+| Mode | Contract |
+|---|---|
+| `update` | Each `match_on` value must match exactly one source row. Only non-empty cells are applied. The source `plant_id` and provenance fields cannot be overwritten. A `bus` update must also set `bidding_zone`; updates cannot move an individually preserved plant between zones or carriers. |
+| `append` | Requires unique `plant_id`, `name`, `bidding_zone`, `carrier`, and positive `capacity_mw`. `match_on` must be `plant_id`; IDs must not already exist. |
+
+Updates and appends are audited with the action, match key, supplement path, changed fields, plant ID, source provenance, zone, carrier, and capacity. If an appended plant cannot inherit marginal cost, efficiency, or availability from an existing zone/carrier fleet, provide `marginal_cost`, `efficiency`, and static `p_max_pu` in its supplement. A supplied static marginal cost overrides an inherited dynamic marginal-cost profile; a supplied `p_max_pu` defines a constant availability profile.
+
+For example:
+
+```yaml
+market_model:
+  generator_resolution:
+    powerplants:
+      supplements:
+        - path: data/market_model/powerplant_updates.csv
+          mode: update
+          match_on: plant_id
+        - path: data/market_model/powerplant_additions.csv
+          mode: append
+          match_on: plant_id
+```
+
+An append CSV includes `plant_id,name,bidding_zone,carrier,capacity_mw`; it may also include plant-level fields such as `efficiency`, `marginal_cost`, `p_max_pu`, `build_year`, and `lifetime`. Updates must not change the stable ID or reserved provenance fields.
 
 ## Segment Definitions
 
@@ -349,6 +449,7 @@ The current implementation supports:
 
 - `aggregate`
 - `segment`
+- `individual`
 
 The resolution policy is implemented in:
 
@@ -361,16 +462,14 @@ The transformation uses the configured carriers and bidding zones to select the 
 The policy follows these principles:
 
 1. If generator resolution is disabled, the network remains unchanged.
-2. If segmentation is enabled, configured carriers are selected for transformation.
-3. Selected carriers in configured bidding zones are segmented.
-4. Selected carriers outside configured bidding zones are aggregated.
-5. Unconfigured carriers remain unchanged.
+2. Enabled segmentation and individual-preservation policies select carriers for transformation.
+3. Selected segment carriers in configured zones are segmented.
+4. Selected individual carriers in configured zones are represented plant by plant.
+5. Other configured pairs use the configured default mode.
+6. A zone/carrier pair cannot be explicitly selected for both segmentation and individual preservation.
+7. Unconfigured carriers remain unchanged.
 
-A future extension will introduce an additional mode:
-
-- `individual`
-
-This will allow physical power plants to be preserved in selected bidding zones.
+Selection is resolved per zone/carrier pair. For example, CCGT can be preserved individually in `DE-LU` and segmented in `FR` in the same run. Selecting both modes for `DE-LU/CCGT` is an error. When individual mode is enabled with `all_bidding_zones: true`, every available zone is selected for each configured individual carrier.
 
 ## Snakemake Integration
 
@@ -398,6 +497,14 @@ The transformation takes place after network composition.
 
 The transformation does not automatically replace the standard PyPSA-Eur solve workflow.
 
+To request the transformed network directly, target a concrete horizon output. With the default run path, for example:
+
+```shell
+snakemake --dry-run resources/networks/composed_2050_market_generators.nc
+```
+
+Remove `--dry-run` to build the target. The output path follows the configured `resources()` run/shared-resource settings. When individual preservation is enabled, Snakemake adds the native `resources/powerplants.csv`, chained busmap, explicit bus-to-zone map, and every configured supplement as inputs. `resources/powerplants.csv` is produced by `build_powerplants`.
+
 ### Inputs
 
 The rule uses:
@@ -405,6 +512,7 @@ The rule uses:
 - The composed PyPSA-Eur network.
 - The resolved market-model configuration.
 - The segment-definition CSV when segmentation is enabled.
+- The native `resources/powerplants.csv`, chained `resources/busmap.csv`, explicit bus-to-zone map, and configured supplement CSVs when individual preservation is enabled.
 
 The composed network follows the naming convention:
 
@@ -417,8 +525,8 @@ The rule produces:
 | Output | Description |
 |---|---|
 | `networks/composed_{horizon}_market_generators.nc` | Transformed PyPSA network. |
-| `market_model/generator_transformation_{horizon}.csv` | Generator-level transformation audit. |
-| `market_model/generator_reconciliation_{horizon}.csv` | Installed-capacity reconciliation. |
+| `market_model/generator_transformation_{horizon}.csv` | Generator and supplement audit, including individual plant IDs and source provenance. |
+| `market_model/generator_reconciliation_{horizon}.csv` | Installed-capacity reconciliation, including declared individual-plant additions or corrections. |
 
 The output paths are resolved using PyPSA-Eur's `resources()` helper.
 
@@ -439,9 +547,12 @@ The transformation includes validation of:
 
 - Installed-capacity conservation.
 - Hourly available-capacity conservation.
+- Native plant-to-composed-network capacity reconciliation for individual pairs.
+- Explicit and unambiguous source-bus-to-zone mapping.
+- Positive individual capacity and non-missing marginal cost/efficiency after supplements or fleet fallbacks.
 - Segment capacity shares.
 - Segment offer prices.
-- Unique generator names.
+- Unique stable plant IDs and generator names.
 - Valid bidding-zone assignments.
 - Fixed generator capacities.
 
@@ -458,6 +569,12 @@ The reconciliation output contains:
 | `before_mw` | Installed capacity before transformation. |
 | `after_mw` | Installed capacity after transformation. |
 | `difference_mw` | Difference between transformed and original capacity. |
+| `native_before_mw` | Native plant-table capacity before supplements (individual pairs). |
+| `native_after_mw` | Plant-table capacity after ordered supplements (individual pairs). |
+| `appended_mw` | Capacity introduced by append supplements (individual pairs). |
+| `supplement_adjustment` | Whether an update supplement supplied `capacity_mw` for the pair (individual pairs). |
+
+For individual generators, the native table must reconcile with the composed fleet before transformation unless an explicit capacity update declares a correction. After supplements, transformed capacity must match the corrected plant table. Without a capacity update, total capacity must equal the composed fleet plus declared appended MW. Unexplained differences fail before the network is mutated. Correct bus-to-zone assignments in the mapping file rather than moving an individual plant through a supplement.
 
 The difference is calculated as:
 
@@ -465,40 +582,52 @@ The difference is calculated as:
 \Delta P_{z,c} = P_{z,c}^{\text{after}} - P_{z,c}^{\text{before}}
 ```
 
-Successful capacity conservation requires:
+Aggregate and segment transformations, and individual transformations without declared capacity changes, require:
 
 ```math
 \left|\Delta P_{z,c}\right| \leq \varepsilon
 ```
 
-where $`\varepsilon`$ represents the configured numerical tolerance.
+where $`\varepsilon`$ represents the numerical validation tolerance.
 
-Hourly available capacity is validated separately for every snapshot.
+For individual plants, appended capacity and explicit supplement corrections are reported as intentional differences. Any other difference between the native source fleet and the composed network is rejected.
+
+Hourly available capacity is validated separately for every snapshot. Individual plants without a static `p_max_pu` supplement inherit the common capacity-weighted availability profile of their zone/carrier fleet. When declared capacity additions change total capacity, this common profile is applied to the resulting fleet capacity. A supplement-provided `p_max_pu` defines a constant per-unit profile for that plant.
 
 ### Automated Tests
 
 Tests are located in:
 
+- `test/test_generator_preservation.py`
 - `test/test_generator_resolution_policy.py`
 - `test/test_generator_aggregation.py`
 - `test/test_generator_segmentation.py`
 - `test/test_transform_market_generators.py`
+- `test/test_powerplant_identifiers.py`
+- `test/test_powerplant_supplements.py`
+- `test/test_config_schema.py`
 
-The tests cover:
+The tests cover policy selection and conflicts; selected- and all-zone preservation; valid mixed segment/individual modes across zones; stable-ID generation and ambiguous identifiers; update/append validation and audit; native-to-network capacity reconciliation; effective hourly availability; unchanged and disabled-mode behavior; and static attributes and profiles across NetCDF export/reimport.
 
-1. Resolution-policy selection.
-2. Capacity-weighted aggregation.
-3. Segment-definition validation.
-4. Absolute offer prices.
-5. Markup-based offer prices.
-6. Installed-capacity conservation.
-7. Hourly available-capacity conservation.
-8. Preservation of unconfigured generators.
-9. Disabled-feature behaviour.
-10. Rejection of extendable generators.
-11. NetCDF export and reimport.
+Run the focused regression suite with:
 
-The initial implementation passed 26 Python unit and integration tests.
+```shell
+pixi run -e test pytest \
+  test/test_generator_preservation.py \
+  test/test_transform_market_generators.py \
+  test/test_generator_resolution_policy.py \
+  test/test_powerplant_identifiers.py \
+  test/test_powerplant_supplements.py \
+  test/test_config_schema.py -q
+```
+
+The Snakemake dependency path can be smoke-tested with the individual-mode fixture:
+
+```shell
+pixi run -e test snakemake --dry-run --cores 1 \
+  resources/networks/composed_2050_market_generators.nc \
+  --configfile test/test_data/market_model/snakemake_individual_config.yaml
+```
 
 ### Validation Before Merging
 
@@ -520,27 +649,38 @@ Before merging changes to the transformation workflow, verify:
 
 The current implementation requires fixed installed capacities.
 
-Generators with `p_nom_extendable=True` are rejected.
+Generators with `p_nom_extendable=True` are rejected, except in zone/carrier pairs preserved individually.
+
+For an extendable fleet in an individually preserved pair, each existing plant becomes a fixed generator (`p_nom_extendable=False`). One additional generator named `{zone}::{carrier}::individual::expansion` (`market_model_kind=individual_expansion`) keeps the extendability:
+
+- `p_nom=0`, `p_nom_extendable=True`
+- `p_nom_max` is the source `p_nom_max` minus the preserved capacity (infinite if unbounded)
+- `capital_cost` is the capacity-weighted source mean
+- marginal cost, efficiency and availability profiles are inherited from the fleet
+
+A fleet mixing extendable and fixed generators in one pair is rejected.
 
 Segmenting extendable generators would require additional treatment of investment variables and expansion constraints.
 
 ### Bidding-Zone Representation
 
-The current transformation assumes that generator buses correspond to bidding-zone identifiers.
-
-A more detailed nodal network would require an explicit bus-to-bidding-zone mapping.
+The composed network's generator buses correspond to bidding-zone identifiers. Native plant buses require an explicit mapping to those buses, optionally through the chained network busmap.
 
 ### Time-Dependent Attributes
 
-The current implementation transforms time-dependent `p_max_pu` availability profiles.
+Aggregate and segment modes transform time-dependent `p_max_pu` availability profiles. Individual plants receive the common capacity-weighted availability profile of their zone/carrier fleet unless a plant-specific static `p_max_pu` is explicitly supplied. They also inherit a capacity-weighted dynamic marginal-cost profile from the source fleet when one exists; a supplement-provided static marginal cost overrides that profile for the plant.
 
-Other time-dependent attributes, including marginal costs and operational constraints, are not fully supported.
+Plant-specific dynamic marginal-cost and other dynamic operational profiles are not reconstructed.
+
+### Individual-Plant Economic and Operational Data
+
+The native plant table does not provide complete plant-specific market costs or outage profiles. Individual plants use source efficiency and commissioning/retirement years when present; otherwise, marginal cost and missing efficiency are inherited from the composed zone/carrier fleet. Missing essential values fail rather than defaulting to zero. Aggregated unit-commitment and ramp constraints cannot be redistributed to physical plants and cause individual preservation to fail.
 
 ### Physical Interpretation
 
 Segments represent market bidding blocks, not physical generating units.
 
-They should therefore not be interpreted as individual power plants or assigned binary unit-commitment decisions.
+Individual representation retains plant IDs, capacity and source dates, but does not restore plant-specific outage profiles or redistribute aggregated unit-commitment constraints.
 
 ### Market-Price Interpretation
 
@@ -560,12 +700,11 @@ The generator-resolution framework is designed to support additional market-mode
 
 Planned extensions include:
 
-1. **Individual generator preservation** in selected bidding zones.
-2. Configurable cross-border NTC capacities.
-3. Unit commitment for preserved physical generators.
-4. Reserve co-optimisation.
-5. Scarcity pricing.
-6. Calibration of segment shares and offer prices against observed market behaviour.
+1. Configurable cross-border NTC capacities.
+2. Unit commitment for preserved physical generators.
+3. Reserve co-optimisation.
+4. Scarcity pricing.
+5. Calibration of segment shares and offer prices against observed market behaviour.
 
 ## Related Files
 
@@ -574,13 +713,23 @@ Planned extensions include:
 | `config/config.default.yaml` | Default generator-resolution configuration. |
 | `config/schema.default.json` | Configuration schema. |
 | `data/market_model/generator_segments.csv.example` | Example segment definitions. |
+| `data/market_model/bus_to_bidding_zone.csv.example` | Example source-bus to bidding-zone mapping. |
 | `rules/market_model.smk` | Snakemake integration. |
 | `scripts/transform_market_generators.py` | Main transformation script. |
 | `scripts/generator_resolution/policy.py` | Resolution-policy selection. |
 | `scripts/generator_resolution/common.py` | Shared transformation utilities. |
 | `scripts/generator_resolution/aggregate.py` | Generator aggregation. |
 | `scripts/generator_resolution/segment.py` | Generator segmentation. |
+| `scripts/generator_resolution/preserve.py` | Individual plant mapping and generator construction. |
+| `scripts/generator_resolution/powerplants.py` | Native plant normalization and stable IDs. |
+| `scripts/generator_resolution/supplements.py` | Ordered plant updates/appends and audit records. |
 | `test/test_generator_resolution_policy.py` | Resolution-policy tests. |
 | `test/test_generator_aggregation.py` | Aggregation tests. |
 | `test/test_generator_segmentation.py` | Segmentation tests. |
+| `test/test_generator_preservation.py` | Individual, all-zone, mixed-mode, and conflict integration tests. |
 | `test/test_transform_market_generators.py` | Integration tests. |
+| `test/test_powerplant_identifiers.py` | Stable ID and native adapter tests. |
+| `test/test_powerplant_supplements.py` | Plant supplement tests. |
+| `test/test_config_schema.py` | Generator-preservation config validation. |
+| `test/test_data/market_model/native_powerplants_multizone.csv` | Multi-zone native plant fixture. |
+| `test/test_data/market_model/snakemake_individual_config.yaml` | Individual-mode Snakemake dry-run fixture. |
