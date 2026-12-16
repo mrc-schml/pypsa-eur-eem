@@ -27,6 +27,8 @@ gurobi.log
 /data/*
 # include configuration files for market model
 !/data/market_model/
+# exclude csv files for runs with own configs
+own-configs/**/*.csv 
 /tmp
 doc/_build
 _build

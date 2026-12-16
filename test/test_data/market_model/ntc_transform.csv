@@ -1,0 +1,5 @@
+from_zone,to_zone,capacity_mw,efficiency,source
+A,B,100,0.9,test fixture
+B,A,60,1.0,test fixture
+A,C,0,1.0,test fixture
+C,A,0,1.0,test fixture

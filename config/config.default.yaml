@@ -727,6 +727,22 @@ market_model:
       use_pypsa_eur_output: true
       bus_to_zone: data/market_model/bus_to_bidding_zone.csv
       supplements: []
+  ntc:
+    enabled: false
+    definitions:
+      path: data/market_model/ntc.csv
+    zone_bus_mapping:
+    carrier: NTC
+    replacement_mode: fail_if_existing
+    replacement_manifest:
+    require_reverse_direction: false
+    default_efficiency: 1.0
+    marginal_cost: 0.0
+    validation:
+      reject_duplicate_directions: true
+      require_known_zones: true
+      reject_negative_capacities: true
+      capacity_tolerance_mw: 1.0e-06
 
 # docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#sector_cf
 sector:

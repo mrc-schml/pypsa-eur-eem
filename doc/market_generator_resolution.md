@@ -12,6 +12,10 @@ The implementation supports three representation modes:
 
 Generator transformations are implemented as a separate Snakemake workflow step. The standard PyPSA-Eur composed and solved networks remain unchanged.
 
+Directional cross-border transfer limits are available as a subsequent
+optional step; see [Directional NTCs for Zonal Market
+Networks](market_directional_ntc.md).
+
 ## Motivation
 
 Standard generator aggregation represents each generation technology using aggregated generation capacity and marginal costs. This limits the representation of heterogeneous bidding behaviour within a technology.
@@ -701,16 +705,16 @@ The generator-resolution framework is designed to support additional market-mode
 
 Planned extensions include:
 
-1. Configurable cross-border NTC capacities.
-2. Unit commitment for preserved physical generators.
-3. Reserve co-optimisation.
-4. Scarcity pricing.
-5. Calibration of segment shares and offer prices against observed market behaviour.
+1. Unit commitment for preserved physical generators.
+2. Reserve co-optimisation.
+3. Scarcity pricing.
+4. Calibration of segment shares and offer prices against observed market behaviour.
 
 ## Related Files
 
 | File | Purpose |
 |---|---|
+| `doc/market_directional_ntc.md` | Directional NTC configuration, workflow, and safety policy. |
 | `config/config.default.yaml` | Default generator-resolution configuration. |
 | `config/schema.default.json` | Configuration schema. |
 | `data/market_model/generator_segments.csv.example` | Example segment definitions. |

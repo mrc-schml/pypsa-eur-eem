@@ -86,7 +86,7 @@ class _IndividualConfig(_MarketModelConfig):
         description="Preserve the configured carriers in all bidding zones and ignore bidding_zones.",
     )
     min_capacity_mw: float = Field(
-        0.0,
+        10.0,
         ge=0.0,
         description="Plants below this capacity are merged into one residual generator per zone and carrier. 0 keeps every plant individual.",
     )
@@ -143,10 +143,86 @@ class _GeneratorResolutionConfig(_MarketModelConfig):
     )
 
 
+class _NtcDefinitionsConfig(_MarketModelConfig):
+    path: _NonEmptyString = Field(
+        "data/market_model/ntc.csv",
+        description="Repository-relative path to the directional NTC CSV.",
+    )
+
+
+class _NtcValidationConfig(_MarketModelConfig):
+    reject_duplicate_directions: bool = Field(
+        True,
+        description="Reject duplicate ordered zone pairs in the NTC CSV.",
+    )
+    require_known_zones: bool = Field(
+        True,
+        description="Require NTC endpoints to resolve to known bidding zones.",
+    )
+    reject_negative_capacities: bool = Field(
+        True,
+        description="Reject negative directional transfer capacities.",
+    )
+    capacity_tolerance_mw: float = Field(
+        1e-6,
+        ge=0,
+        description="Tolerance in MW for comparing transfer capacities.",
+    )
+
+
+class _NtcConfig(_MarketModelConfig):
+    enabled: bool = Field(
+        False,
+        description="Enable the directional NTC transformation.",
+    )
+    definitions: _NtcDefinitionsConfig = Field(
+        default_factory=_NtcDefinitionsConfig,
+        description="Directional NTC input.",
+    )
+    zone_bus_mapping: _NonEmptyString | None = Field(
+        None,
+        description="Optional CSV mapping bidding-zone labels to existing electricity buses.",
+    )
+    carrier: _NonEmptyString = Field(
+        "NTC",
+        description="Carrier name assigned to generated NTC links.",
+    )
+    replacement_mode: Literal["explicit", "fail_if_existing"] = Field(
+        "fail_if_existing",
+        description="Policy for handling existing cross-zonal electricity branches.",
+    )
+    replacement_manifest: _NonEmptyString | None = Field(
+        None,
+        description="Optional repository-relative manifest of branches approved for replacement.",
+    )
+    require_reverse_direction: bool = Field(
+        False,
+        description="Require a reverse-direction row for each NTC record.",
+    )
+    default_efficiency: float = Field(
+        1.0,
+        gt=0,
+        le=1,
+        description="Default efficiency for NTC links when the CSV omits efficiency.",
+    )
+    marginal_cost: float = Field(
+        0.0,
+        description="Marginal cost assigned to generated NTC links.",
+    )
+    validation: _NtcValidationConfig = Field(
+        default_factory=_NtcValidationConfig,
+        description="Validation settings for directional NTC inputs.",
+    )
+
+
 class MarketModelConfig(_MarketModelConfig):
     """Configuration for custom bidding-zone market-model extensions."""
 
     generator_resolution: _GeneratorResolutionConfig = Field(
         default_factory=_GeneratorResolutionConfig,
         description="Controls generator representation in the bidding-zone market model.",
+    )
+    ntc: _NtcConfig = Field(
+        default_factory=_NtcConfig,
+        description="Controls directional cross-zonal transfer capacities.",
     )

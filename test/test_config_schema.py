@@ -131,6 +131,7 @@ def test_generator_preservation_defaults_are_disabled():
     assert resolution.segment.cost_mode == "absolute"
     assert resolution.individual.enabled is False
     assert resolution.individual.all_bidding_zones is False
+    assert resolution.individual.min_capacity_mw == 10.0
     assert resolution.powerplants.use_pypsa_eur_output is True
     assert resolution.powerplants.supplements == []
 
@@ -195,6 +196,61 @@ def test_generator_preservation_rejects_invalid_supplement_mode():
     )
 
     assert "market_model.generator_resolution.powerplants.supplements.0.mode" in invalid
+
+
+def test_ntc_defaults_are_disabled():
+    config = validate_config({})
+    ntc = config.market_model.ntc
+
+    assert ntc.enabled is False
+    assert ntc.definitions.path == "data/market_model/ntc.csv"
+    assert ntc.zone_bus_mapping is None
+    assert ntc.carrier == "NTC"
+    assert ntc.replacement_mode == "fail_if_existing"
+    assert ntc.replacement_manifest is None
+    assert ntc.default_efficiency == 1.0
+    assert ntc.marginal_cost == 0.0
+
+
+def test_ntc_config_accepts_explicit_replacement():
+    config = validate_config(
+        {
+            "market_model": {
+                "ntc": {
+                    "enabled": True,
+                    "zone_bus_mapping": "data/market_model/ntc_zone_bus_mapping.csv",
+                    "replacement_mode": "explicit",
+                    "replacement_manifest": "data/market_model/ntc_replacements.csv",
+                    "default_efficiency": 0.98,
+                    "validation": {"capacity_tolerance_mw": 0.1},
+                },
+            },
+        }
+    )
+    ntc = config.market_model.ntc
+
+    assert ntc.enabled is True
+    assert ntc.zone_bus_mapping == "data/market_model/ntc_zone_bus_mapping.csv"
+    assert ntc.replacement_mode == "explicit"
+    assert ntc.replacement_manifest == "data/market_model/ntc_replacements.csv"
+    assert ntc.default_efficiency == 0.98
+    assert ntc.validation.capacity_tolerance_mw == 0.1
+
+
+def test_ntc_config_rejects_invalid_efficiency_and_replacement_mode():
+    invalid = find_invalid_entries(
+        {
+            "market_model": {
+                "ntc": {
+                    "default_efficiency": 0,
+                    "replacement_mode": "automatic",
+                },
+            },
+        }
+    )
+
+    assert "market_model.ntc.default_efficiency" in invalid
+    assert "market_model.ntc.replacement_mode" in invalid
 
 
 class TestPlanningHorizonsNormalization:

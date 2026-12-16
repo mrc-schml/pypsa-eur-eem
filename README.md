@@ -63,6 +63,9 @@ them within each model region:
   individual plant representation with capacity and availability checks.
   Selected plants below the 10 MW preservation threshold are grouped by zone and
   carrier by default.
+- [Directional NTCs for Zonal Market Networks](doc/market_directional_ntc.md):
+  Static directional cross-border limits, explicit branch replacement, and
+  audit outputs for the separate market-network workflow.
 
 
 # Warnings

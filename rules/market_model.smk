@@ -71,6 +71,29 @@ def individual_powerplant_inputs(wildcards):
     }
 
 
+def directional_ntc_inputs(wildcards):
+    """Return NTC data files only when the scenario enables the transformation."""
+    market_config = get_config(wildcards).get("market_model", {})
+    ntc = market_config.get("ntc", {})
+    if not ntc.get("enabled", False):
+        return {
+            "ntc_definitions": [],
+            "zone_bus_mapping": [],
+            "replacement_manifest": [],
+        }
+
+    definitions = ntc.get("definitions", {}).get("path")
+    if not definitions:
+        raise ValueError(
+            "Directional NTC transformation is enabled but no definitions path is set."
+        )
+    return {
+        "ntc_definitions": definitions,
+        "zone_bus_mapping": ntc.get("zone_bus_mapping") or [],
+        "replacement_manifest": ntc.get("replacement_manifest") or [],
+    }
+
+
 rule transform_market_generators:
     """Transform generators into the configured bidding-zone market representation."""
     message:
@@ -113,4 +136,51 @@ rule transform_market_generators:
     script:
         scripts(
             "transform_market_generators.py"
+        )
+
+
+rule apply_directional_ntcs:
+    """Apply configured directional transfer capacities to the zonal network."""
+    message:
+        "Applying directional NTCs to the bidding-zone market network"
+
+    input:
+        unpack(directional_ntc_inputs),
+        network=resources(
+            "networks/composed_{horizon}_market_generators.nc"
+        ),
+
+    output:
+        network=resources(
+            "networks/composed_{horizon}_market_ntc.nc"
+        ),
+        links=resources(
+            "market_model/ntc_links_{horizon}.csv"
+        ),
+        reconciliation=resources(
+            "market_model/ntc_reconciliation_{horizon}.csv"
+        ),
+        replaced_branches=resources(
+            "market_model/ntc_replaced_branches_{horizon}.csv"
+        ),
+
+    params:
+        market_model=config_provider(
+            "market_model",
+            default={},
+        ),
+
+    log:
+        logs(
+            "apply_directional_ntcs_{horizon}.log"
+        ),
+
+    benchmark:
+        benchmarks(
+            "apply_directional_ntcs_{horizon}"
+        ),
+
+    script:
+        scripts(
+            "apply_directional_ntcs.py"
         )

@@ -68,6 +68,10 @@ nav:
   - Methanol: design/methanol.md
   - Oil: design/oil.md
 
+- EE-M Market Model Extensions:
+  - Generator Resolution: market_generator_resolution.md
+  - Directional NTCs: market_directional_ntc.md
+
 - Configuration:
   - Wildcards: wildcards.md
   - Configuration: configuration.md
