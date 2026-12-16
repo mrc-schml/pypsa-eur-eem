@@ -61,6 +61,8 @@ them within each model region:
 - [Generator Resolution, Segmentation, and Plant Preservation](doc/market_generator_resolution.md):
   Configurable zonal aggregation, market-offer segments, and stable-ID
   individual plant representation with capacity and availability checks.
+  Selected plants below the 10 MW preservation threshold are grouped by zone and
+  carrier by default.
 - [Directional NTCs for Zonal Market Networks](doc/market_directional_ntc.md):
   Static directional cross-border limits, explicit branch replacement, and
   audit outputs for the separate market-network workflow.
