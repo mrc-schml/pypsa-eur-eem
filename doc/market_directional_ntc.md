@@ -53,6 +53,7 @@ The NTC definitions CSV requires these columns:
 | `to_zone` | Receiving bidding-zone label. |
 | `capacity_mw` | Maximum sending-end transfer capacity in MW. |
 | `efficiency` | Optional fraction delivered at the receiving bus; defaults to `default_efficiency`. |
+| `source` | Optional non-empty provenance label, preserved in link and reconciliation audits. |
 
 Each row defines exactly one direction. For a bidirectional border, provide
 both ordered pairs; capacities may be asymmetric. The validator warns if a
@@ -152,8 +153,8 @@ network and generator-transformed network are not overwritten. The standard
 - NTC capacities and efficiencies are static across snapshots; hourly or
   seasonal profiles are not implemented.
 - NTC capacities are commercial transfer limits, not sums of physical line
-  ratings. The user must choose suitable values and provide provenance
-  separately.
+  ratings. The `source` column can record the provenance used for each
+  directional capacity.
 - The default replacement mode requires all cross-zonal electricity branches
   to be handled explicitly; it does not guess which physical assets correspond
   to a commercial border.

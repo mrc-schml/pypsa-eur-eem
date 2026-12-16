@@ -31,6 +31,7 @@ _LINK_AUDIT_COLUMNS = [
     "bus1",
     "carrier",
     "capacity_mw",
+    "source",
     "efficiency",
     "marginal_cost",
     "status",
@@ -41,6 +42,7 @@ _RECONCILIATION_COLUMNS = [
     "input_capacity_mw",
     "installed_capacity_mw",
     "difference_mw",
+    "source",
     "status",
 ]
 _REPLACED_BRANCH_COLUMNS = [
@@ -311,6 +313,7 @@ def transform_directional_ntcs(
                 "bus1": bus1,
                 "carrier": carrier,
                 "capacity_mw": row.capacity_mw,
+                "source": row.source,
                 "efficiency": row.efficiency,
                 "marginal_cost": marginal_cost,
                 "status": status,
@@ -323,6 +326,7 @@ def transform_directional_ntcs(
                 "input_capacity_mw": row.capacity_mw,
                 "installed_capacity_mw": row.capacity_mw if status == "added" else 0.0,
                 "difference_mw": 0.0,
+                "source": row.source,
                 "status": status,
             }
         )

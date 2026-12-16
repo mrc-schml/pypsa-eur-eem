@@ -102,6 +102,7 @@ def test_replaces_approved_branches_and_adds_fixed_directional_links(
         "omitted_zero_capacity",
         "omitted_zero_capacity",
     ]
+    assert result.reconciliation["source"].tolist() == ["test fixture"] * 4
     assert len(result.replaced_branches) == 3
     pd.testing.assert_frame_equal(network.lines, original_lines)
     pd.testing.assert_frame_equal(network.links, original_links)

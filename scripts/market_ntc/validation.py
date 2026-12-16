@@ -15,7 +15,7 @@ import pandas as pd
 from generator_resolution.common import validate_required_columns
 
 _REQUIRED_NTC_COLUMNS = {"from_zone", "to_zone", "capacity_mw"}
-_ALLOWED_NTC_COLUMNS = _REQUIRED_NTC_COLUMNS | {"efficiency"}
+_ALLOWED_NTC_COLUMNS = _REQUIRED_NTC_COLUMNS | {"efficiency", "source"}
 _ZONE_BUS_COLUMNS = {"bidding_zone", "bus"}
 _ELECTRICITY_BUS_CARRIERS = {"AC", "DC", "electricity"}
 
@@ -133,6 +133,15 @@ def validate_ntc_definitions(
     else:
         validated["efficiency"] = default_efficiency
 
+    if "source" in definitions.columns:
+        validated["source"] = _clean_text_column(
+            definitions,
+            "source",
+            table_name=table_name,
+        )
+    else:
+        validated["source"] = "unspecified"
+
     if require_known_zones:
         if known_zones is None:
             msg = "Known bidding zones must be provided to validate NTC endpoints."
@@ -212,7 +221,11 @@ def read_ntc_definitions(path: str | Path) -> pd.DataFrame:
     try:
         definitions = pd.read_csv(
             source_path,
-            dtype={"from_zone": "string", "to_zone": "string"},
+            dtype={
+                "from_zone": "string",
+                "to_zone": "string",
+                "source": "string",
+            },
             keep_default_na=False,
         )
     except pd.errors.EmptyDataError as exc:

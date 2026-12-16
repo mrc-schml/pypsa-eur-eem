@@ -39,6 +39,38 @@ def test_loads_valid_directional_ntcs():
     ]
     assert definitions["capacity_mw"].tolist() == [3000.0, 2800.0, 4000.0, 3500.0]
     assert definitions["efficiency"].tolist() == [1.0, 1.0, 0.98, 1.0]
+    assert definitions["source"].tolist() == ["unspecified"] * 4
+
+
+def test_preserves_nonempty_source_provenance():
+    definitions = validate_ntc_definitions(
+        pd.DataFrame(
+            {
+                "from_zone": ["DE-LU", "FR"],
+                "to_zone": ["FR", "DE-LU"],
+                "capacity_mw": [3000, 2800],
+                "source": [" Ember 2024 ", "PyPSA-Eur TYNDP"],
+            }
+        ),
+        known_zones=KNOWN_ZONES,
+    )
+
+    assert definitions["source"].tolist() == ["Ember 2024", "PyPSA-Eur TYNDP"]
+
+
+def test_rejects_empty_source_provenance():
+    with pytest.raises(ValueError, match="source.*empty"):
+        validate_ntc_definitions(
+            pd.DataFrame(
+                {
+                    "from_zone": ["DE-LU", "FR"],
+                    "to_zone": ["FR", "DE-LU"],
+                    "capacity_mw": [3000, 2800],
+                    "source": ["Ember 2024", ""],
+                }
+            ),
+            known_zones=KNOWN_ZONES,
+        )
 
 
 def test_uses_default_efficiency_when_column_is_missing():
