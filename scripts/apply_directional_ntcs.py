@@ -44,7 +44,7 @@ def main() -> None:
         snakemake_context = mock_snakemake("apply_directional_ntcs")
 
     network = pypsa.Network(snakemake_context.input.network)
-    ntc_config = snakemake_context.params.ntc
+    ntc_config = snakemake_context.params.market_model.get("ntc", {})
     if not ntc_config.get("enabled", False):
         result = empty_ntc_transformation_result(network)
     else:
