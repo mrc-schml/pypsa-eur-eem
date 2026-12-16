@@ -3444,7 +3444,7 @@
                   "type": "boolean"
                 },
                 "min_capacity_mw": {
-                  "default": 0.0,
+                  "default": 10.0,
                   "description": "Plants below this capacity are merged into one residual generator per zone and carrier. 0 keeps every plant individual.",
                   "minimum": 0.0,
                   "type": "number"
@@ -3503,6 +3503,101 @@
             }
           },
           "description": "Controls generator representation in the bidding-zone market model."
+        },
+        "ntc": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "Enable the directional NTC transformation.",
+              "type": "boolean"
+            },
+            "definitions": {
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "default": "data/market_model/ntc.csv",
+                  "description": "Repository-relative path to the directional NTC CSV.",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "description": "Directional NTC input."
+            },
+            "carrier": {
+              "default": "NTC",
+              "description": "Carrier name assigned to generated NTC links.",
+              "minLength": 1,
+              "type": "string"
+            },
+            "replacement_mode": {
+              "default": "fail_if_existing",
+              "description": "Policy for handling existing cross-zonal electricity branches.",
+              "enum": [
+                "explicit",
+                "fail_if_existing"
+              ],
+              "type": "string"
+            },
+            "replacement_manifest": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional repository-relative manifest of branches approved for replacement."
+            },
+            "require_reverse_direction": {
+              "default": false,
+              "description": "Require a reverse-direction row for each NTC record.",
+              "type": "boolean"
+            },
+            "default_efficiency": {
+              "default": 1.0,
+              "description": "Default efficiency for NTC links when the CSV omits efficiency.",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "type": "number"
+            },
+            "marginal_cost": {
+              "default": 0.0,
+              "description": "Marginal cost assigned to generated NTC links.",
+              "type": "number"
+            },
+            "validation": {
+              "additionalProperties": false,
+              "properties": {
+                "reject_duplicate_directions": {
+                  "default": true,
+                  "description": "Reject duplicate ordered zone pairs in the NTC CSV.",
+                  "type": "boolean"
+                },
+                "require_known_zones": {
+                  "default": true,
+                  "description": "Require NTC endpoints to resolve to known bidding zones.",
+                  "type": "boolean"
+                },
+                "reject_negative_capacities": {
+                  "default": true,
+                  "description": "Reject negative directional transfer capacities.",
+                  "type": "boolean"
+                },
+                "capacity_tolerance_mw": {
+                  "default": 1e-06,
+                  "description": "Tolerance in MW for comparing transfer capacities.",
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "description": "Validation settings for directional NTC inputs."
+            }
+          },
+          "description": "Controls directional cross-zonal transfer capacities."
         }
       }
     },
@@ -8953,7 +9048,7 @@
               "type": "boolean"
             },
             "min_capacity_mw": {
-              "default": 0.0,
+              "default": 10.0,
               "description": "Plants below this capacity are merged into one residual generator per zone and carrier. 0 keeps every plant individual.",
               "minimum": 0.0,
               "type": "number"
@@ -9255,7 +9350,7 @@
           "type": "boolean"
         },
         "min_capacity_mw": {
-          "default": 0.0,
+          "default": 10.0,
           "description": "Plants below this capacity are merged into one residual generator per zone and carrier. 0 keeps every plant individual.",
           "minimum": 0.0,
           "type": "number"
@@ -9555,6 +9650,137 @@
           "default": "",
           "description": "Absolute path to the directory where linopy saves files.",
           "type": "string"
+        }
+      }
+    },
+    "_NtcConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Enable the directional NTC transformation.",
+          "type": "boolean"
+        },
+        "definitions": {
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "default": "data/market_model/ntc.csv",
+              "description": "Repository-relative path to the directional NTC CSV.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "description": "Directional NTC input."
+        },
+        "carrier": {
+          "default": "NTC",
+          "description": "Carrier name assigned to generated NTC links.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "replacement_mode": {
+          "default": "fail_if_existing",
+          "description": "Policy for handling existing cross-zonal electricity branches.",
+          "enum": [
+            "explicit",
+            "fail_if_existing"
+          ],
+          "type": "string"
+        },
+        "replacement_manifest": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional repository-relative manifest of branches approved for replacement."
+        },
+        "require_reverse_direction": {
+          "default": false,
+          "description": "Require a reverse-direction row for each NTC record.",
+          "type": "boolean"
+        },
+        "default_efficiency": {
+          "default": 1.0,
+          "description": "Default efficiency for NTC links when the CSV omits efficiency.",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "marginal_cost": {
+          "default": 0.0,
+          "description": "Marginal cost assigned to generated NTC links.",
+          "type": "number"
+        },
+        "validation": {
+          "additionalProperties": false,
+          "properties": {
+            "reject_duplicate_directions": {
+              "default": true,
+              "description": "Reject duplicate ordered zone pairs in the NTC CSV.",
+              "type": "boolean"
+            },
+            "require_known_zones": {
+              "default": true,
+              "description": "Require NTC endpoints to resolve to known bidding zones.",
+              "type": "boolean"
+            },
+            "reject_negative_capacities": {
+              "default": true,
+              "description": "Reject negative directional transfer capacities.",
+              "type": "boolean"
+            },
+            "capacity_tolerance_mw": {
+              "default": 1e-06,
+              "description": "Tolerance in MW for comparing transfer capacities.",
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "description": "Validation settings for directional NTC inputs."
+        }
+      }
+    },
+    "_NtcDefinitionsConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "default": "data/market_model/ntc.csv",
+          "description": "Repository-relative path to the directional NTC CSV.",
+          "minLength": 1,
+          "type": "string"
+        }
+      }
+    },
+    "_NtcValidationConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "reject_duplicate_directions": {
+          "default": true,
+          "description": "Reject duplicate ordered zone pairs in the NTC CSV.",
+          "type": "boolean"
+        },
+        "require_known_zones": {
+          "default": true,
+          "description": "Require NTC endpoints to resolve to known bidding zones.",
+          "type": "boolean"
+        },
+        "reject_negative_capacities": {
+          "default": true,
+          "description": "Reject negative directional transfer capacities.",
+          "type": "boolean"
+        },
+        "capacity_tolerance_mw": {
+          "default": 1e-06,
+          "description": "Tolerance in MW for comparing transfer capacities.",
+          "minimum": 0,
+          "type": "number"
         }
       }
     },
@@ -13865,7 +14091,7 @@
                   "type": "boolean"
                 },
                 "min_capacity_mw": {
-                  "default": 0.0,
+                  "default": 10.0,
                   "description": "Plants below this capacity are merged into one residual generator per zone and carrier. 0 keeps every plant individual.",
                   "minimum": 0.0,
                   "type": "number"
@@ -13924,6 +14150,101 @@
             }
           },
           "description": "Controls generator representation in the bidding-zone market model."
+        },
+        "ntc": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "Enable the directional NTC transformation.",
+              "type": "boolean"
+            },
+            "definitions": {
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "default": "data/market_model/ntc.csv",
+                  "description": "Repository-relative path to the directional NTC CSV.",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "description": "Directional NTC input."
+            },
+            "carrier": {
+              "default": "NTC",
+              "description": "Carrier name assigned to generated NTC links.",
+              "minLength": 1,
+              "type": "string"
+            },
+            "replacement_mode": {
+              "default": "fail_if_existing",
+              "description": "Policy for handling existing cross-zonal electricity branches.",
+              "enum": [
+                "explicit",
+                "fail_if_existing"
+              ],
+              "type": "string"
+            },
+            "replacement_manifest": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional repository-relative manifest of branches approved for replacement."
+            },
+            "require_reverse_direction": {
+              "default": false,
+              "description": "Require a reverse-direction row for each NTC record.",
+              "type": "boolean"
+            },
+            "default_efficiency": {
+              "default": 1.0,
+              "description": "Default efficiency for NTC links when the CSV omits efficiency.",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "type": "number"
+            },
+            "marginal_cost": {
+              "default": 0.0,
+              "description": "Marginal cost assigned to generated NTC links.",
+              "type": "number"
+            },
+            "validation": {
+              "additionalProperties": false,
+              "properties": {
+                "reject_duplicate_directions": {
+                  "default": true,
+                  "description": "Reject duplicate ordered zone pairs in the NTC CSV.",
+                  "type": "boolean"
+                },
+                "require_known_zones": {
+                  "default": true,
+                  "description": "Require NTC endpoints to resolve to known bidding zones.",
+                  "type": "boolean"
+                },
+                "reject_negative_capacities": {
+                  "default": true,
+                  "description": "Reject negative directional transfer capacities.",
+                  "type": "boolean"
+                },
+                "capacity_tolerance_mw": {
+                  "default": 1e-06,
+                  "description": "Tolerance in MW for comparing transfer capacities.",
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "description": "Validation settings for directional NTC inputs."
+            }
+          },
+          "description": "Controls directional cross-zonal transfer capacities."
         }
       }
     },
