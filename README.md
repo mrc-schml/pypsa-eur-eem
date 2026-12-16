@@ -61,6 +61,8 @@ them within each model region:
 - [Generator Resolution, Segmentation, and Plant Preservation](doc/market_generator_resolution.md):
   Configurable zonal aggregation, market-offer segments, and stable-ID
   individual plant representation with capacity and availability checks.
+  Selected plants below the 10 MW preservation threshold are grouped by zone and
+  carrier by default.
 
 
 # Warnings
