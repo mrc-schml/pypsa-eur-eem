@@ -731,6 +731,7 @@ market_model:
     enabled: false
     definitions:
       path: data/market_model/ntc.csv
+    zone_bus_mapping:
     carrier: NTC
     replacement_mode: fail_if_existing
     replacement_manifest:

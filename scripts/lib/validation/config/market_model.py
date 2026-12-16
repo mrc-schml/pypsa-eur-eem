@@ -179,6 +179,10 @@ class _NtcConfig(_MarketModelConfig):
         default_factory=_NtcDefinitionsConfig,
         description="Directional NTC input.",
     )
+    zone_bus_mapping: _NonEmptyString | None = Field(
+        None,
+        description="Optional CSV mapping bidding-zone labels to existing electricity buses.",
+    )
     carrier: _NonEmptyString = Field(
         "NTC",
         description="Carrier name assigned to generated NTC links.",

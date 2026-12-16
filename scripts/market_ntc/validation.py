@@ -190,6 +190,20 @@ def load_ntc_definitions(
     reject_negative_capacities: bool = True,
 ) -> pd.DataFrame:
     """Load and validate a static directional NTC CSV."""
+    definitions = read_ntc_definitions(path)
+    return validate_ntc_definitions(
+        definitions,
+        known_zones=known_zones,
+        default_efficiency=default_efficiency,
+        require_reverse_direction=require_reverse_direction,
+        reject_duplicate_directions=reject_duplicate_directions,
+        require_known_zones=require_known_zones,
+        reject_negative_capacities=reject_negative_capacities,
+    )
+
+
+def read_ntc_definitions(path: str | Path) -> pd.DataFrame:
+    """Read a static directional NTC CSV without validating its contents."""
     source_path = Path(path)
     if not source_path.is_file():
         msg = f"Directional NTC definition file does not exist: {source_path}."
@@ -205,15 +219,7 @@ def load_ntc_definitions(
         msg = f"Directional NTC definition file is empty: {source_path}."
         raise ValueError(msg) from exc
 
-    return validate_ntc_definitions(
-        definitions,
-        known_zones=known_zones,
-        default_efficiency=default_efficiency,
-        require_reverse_direction=require_reverse_direction,
-        reject_duplicate_directions=reject_duplicate_directions,
-        require_known_zones=require_known_zones,
-        reject_negative_capacities=reject_negative_capacities,
-    )
+    return definitions
 
 
 def validate_zone_bus_mapping(

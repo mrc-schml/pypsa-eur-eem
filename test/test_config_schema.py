@@ -204,6 +204,7 @@ def test_ntc_defaults_are_disabled():
 
     assert ntc.enabled is False
     assert ntc.definitions.path == "data/market_model/ntc.csv"
+    assert ntc.zone_bus_mapping is None
     assert ntc.carrier == "NTC"
     assert ntc.replacement_mode == "fail_if_existing"
     assert ntc.replacement_manifest is None
@@ -217,6 +218,7 @@ def test_ntc_config_accepts_explicit_replacement():
             "market_model": {
                 "ntc": {
                     "enabled": True,
+                    "zone_bus_mapping": "data/market_model/ntc_zone_bus_mapping.csv",
                     "replacement_mode": "explicit",
                     "replacement_manifest": "data/market_model/ntc_replacements.csv",
                     "default_efficiency": 0.98,
@@ -228,6 +230,7 @@ def test_ntc_config_accepts_explicit_replacement():
     ntc = config.market_model.ntc
 
     assert ntc.enabled is True
+    assert ntc.zone_bus_mapping == "data/market_model/ntc_zone_bus_mapping.csv"
     assert ntc.replacement_mode == "explicit"
     assert ntc.replacement_manifest == "data/market_model/ntc_replacements.csv"
     assert ntc.default_efficiency == 0.98

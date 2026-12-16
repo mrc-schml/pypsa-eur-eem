@@ -1,0 +1,5 @@
+link_name,from_zone,to_zone,bus0,bus1,carrier,capacity_mw,efficiency,marginal_cost,status
+NTC::A->B,A,B,A,B,NTC,100,0.9,0.0,added
+NTC::B->A,B,A,B,A,NTC,60,1.0,0.0,added
+NTC::A->C,A,C,A,C,NTC,0,1.0,0.0,omitted_zero_capacity
+NTC::C->A,C,A,C,A,NTC,0,1.0,0.0,omitted_zero_capacity

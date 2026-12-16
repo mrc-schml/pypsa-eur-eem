@@ -3524,6 +3524,19 @@
               },
               "description": "Directional NTC input."
             },
+            "zone_bus_mapping": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional CSV mapping bidding-zone labels to existing electricity buses."
+            },
             "carrier": {
               "default": "NTC",
               "description": "Carrier name assigned to generated NTC links.",
@@ -9673,6 +9686,19 @@
           },
           "description": "Directional NTC input."
         },
+        "zone_bus_mapping": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional CSV mapping bidding-zone labels to existing electricity buses."
+        },
         "carrier": {
           "default": "NTC",
           "description": "Carrier name assigned to generated NTC links.",
@@ -14170,6 +14196,19 @@
                 }
               },
               "description": "Directional NTC input."
+            },
+            "zone_bus_mapping": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional CSV mapping bidding-zone labels to existing electricity buses."
             },
             "carrier": {
               "default": "NTC",
